@@ -154,6 +154,17 @@ def map_joint_to_canon(raw):
     b = re.sub(r"_\d+$", "", b)
     bl = b.lower()
 
+    # 0. Canonical Mixamo (e.g. mixamorig:Hips_01 -> Hips)
+    mx_set = {cn for cn, _ in CANON_ORDER}
+    if b in mx_set:
+        return b, "MX"
+    if b == "HeadTop_End":
+        return "Head", "MX"
+    if b.endswith("Toe_End") and ("Left" in b or "Right" in b):
+        return ("LeftToeBase" if "Left" in b else "RightToeBase"), "MX"
+    if any(b.endswith(x) for x in ("Thumb4", "Index4", "Middle4", "Ring4", "Pinky4")):
+        return b[:-1] + "3", "MX"
+
     # 1. CC3 / Reallusion
     if b in ("CC_Base_Hip", "CC_Base_Pelvis"): return "Hips", "CC"
     if b == "CC_Base_Waist": return "Spine", "CC"
@@ -178,8 +189,8 @@ def map_joint_to_canon(raw):
             if rest.startswith("Foot"): return f"{s_mx}Foot", "CC"
             if "Toe" in rest: return f"{s_mx}ToeBase", "CC"
 
-    # 2. Renderpeople (rp_manuel_animated_001_dancing_*)
-    m_rp = re.search(r"_(hip|spine_01|spine_02|spine_03|neck|head(?:_end)?|jaw(?:_end)?|eye(?:_end)?_[lr]|eyelid(?:_end)?_[lr]|eyebrow_[lr]|mouth_[lr]|shoulder_[lr]|upperarm_(?:twist_)?[lr]|lowerarm_(?:twist_)?[lr]|hand_[lr]|thumb_0[123]_[lr]|thumb_end_[lr]|index_0[123]_[lr]|index_end_[lr]|middle_0[123]_[lr]|middle_end_[lr]|ring_0[123]_[lr]|ring_end_[lr]|pinky_0[123]_[lr]|pinky_end_[lr]|upperleg_(?:twist_)?[lr]|lowerleg_(?:twist_)?[lr]|foot_[lr]|foot_end_[lr]|ball_[lr])$", bl)
+    # 2. Renderpeople (rp_*_hip or bare hip_02)
+    m_rp = re.search(r"(?:^|_)(hip|spine_01|spine_02|spine_03|neck|head(?:_end)?|jaw(?:_end)?|eye(?:_end)?_[lr]|eyelid(?:_end)?_[lr]|eyebrow_[lr]|mouth_[lr]|shoulder_[lr]|upperarm_(?:twist_)?[lr]|lowerarm_(?:twist_)?[lr]|hand_[lr]|thumb_0[123]_[lr]|thumb_end_[lr]|index_0[123]_[lr]|index_end_[lr]|middle_0[123]_[lr]|middle_end_[lr]|ring_0[123]_[lr]|ring_end_[lr]|pinky_0[123]_[lr]|pinky_end_[lr]|upperleg_(?:twist_)?[lr]|lowerleg_(?:twist_)?[lr]|foot_[lr]|foot_end_[lr]|ball_[lr])$", bl)
     if m_rp:
         tok = m_rp.group(1)
         if tok == "hip": return "Hips", "RP"
@@ -622,10 +633,11 @@ def convert_to_v6_tpose(src_glb, dst_glb, target_height, skip_mat_substrings=("c
             if "glossinessFactor" in sg_ext and "roughnessFactor" not in pbr:
                 pbr["roughnessFactor"] = max(0.12, min(1.0, 1.0 - float(sg_ext["glossinessFactor"])))
             pbr.setdefault("metallicFactor", 0.0)
-        is_cutout = any(t in mn_l for t in ("hair", "eyelash", "eyebrow", "brow", "lash", "scalp"))
+        is_brow = any(t in mn_l for t in ("eyebrow", "brow"))
+        is_cutout = any(t in mn_l for t in ("hair", "eyelash", "lash", "scalp"))
         if "baseColorTexture" in pbr:
             t = dict(pbr["baseColorTexture"])
-            t["index"] = copy_tex(t["index"], keep_alpha=is_cutout or mt.get("alphaMode") in ("MASK", "BLEND"))
+            t["index"] = copy_tex(t["index"], keep_alpha=is_brow or is_cutout or mt.get("alphaMode") in ("MASK", "BLEND"))
             pbr["baseColorTexture"] = t
         if "metallicRoughnessTexture" in pbr:
             t = dict(pbr["metallicRoughnessTexture"]); t["index"] = copy_tex(t["index"], keep_alpha=False); pbr["metallicRoughnessTexture"] = t
@@ -633,9 +645,14 @@ def convert_to_v6_tpose(src_glb, dst_glb, target_height, skip_mat_substrings=("c
             if k in mt:
                 t = dict(mt[k]); t["index"] = copy_tex(t["index"], keep_alpha=False); mt[k] = t
         if "baseColorFactor" in pbr and len(pbr["baseColorFactor"]) >= 4:
-            bcf = list(pbr["baseColorFactor"]); bcf[3] = 1.0
+            bcf = list(pbr["baseColorFactor"])
+            if not is_brow:
+                bcf[3] = 1.0
             pbr["baseColorFactor"] = bcf
-        if is_cutout:
+        if is_brow:
+            mt["alphaMode"] = "BLEND"
+            mt["doubleSided"] = True
+        elif is_cutout:
             mt["alphaMode"] = "MASK"
             mt["alphaCutoff"] = mt.get("alphaCutoff", 0.42)
             mt["doubleSided"] = True
