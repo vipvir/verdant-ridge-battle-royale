@@ -1,0 +1,28 @@
+[gd_resource type="BoneMap" load_steps=2 format=3]
+
+[sub_resource type="SkeletonProfileHumanoid" id="SkeletonProfileHumanoid_1"]
+
+[resource]
+profile = SubResource("SkeletonProfileHumanoid_1")
+bonemap/Hips = &"mixamorig_Hips_01"
+bonemap/Spine = &"mixamorig_Spine_02"
+bonemap/Chest = &"mixamorig_Spine1_03"
+bonemap/UpperChest = &"mixamorig_Spine2_04"
+bonemap/Neck = &"mixamorig_Neck_05"
+bonemap/Head = &"mixamorig_Head_06"
+bonemap/LeftShoulder = &"mixamorig_LeftShoulder_08"
+bonemap/LeftUpperArm = &"mixamorig_LeftArm_09"
+bonemap/LeftLowerArm = &"mixamorig_LeftForeArm_010"
+bonemap/LeftHand = &"mixamorig_LeftHand_011"
+bonemap/RightShoulder = &"mixamorig_RightShoulder_032"
+bonemap/RightUpperArm = &"mixamorig_RightArm_033"
+bonemap/RightLowerArm = &"mixamorig_RightForeArm_034"
+bonemap/RightHand = &"mixamorig_RightHand_035"
+bonemap/LeftUpperLeg = &"mixamorig_LeftUpLeg_055"
+bonemap/LeftLowerLeg = &"mixamorig_LeftLeg_056"
+bonemap/LeftFoot = &"mixamorig_LeftFoot_057"
+bonemap/LeftToes = &"mixamorig_LeftToeBase_058"
+bonemap/RightUpperLeg = &"mixamorig_RightUpLeg_060"
+bonemap/RightLowerLeg = &"mixamorig_RightLeg_061"
+bonemap/RightFoot = &"mixamorig_RightFoot_062"
+bonemap/RightToes = &"mixamorig_RightToeBase_063"
