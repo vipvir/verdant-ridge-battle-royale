@@ -1,0 +1,120 @@
+name: V6 Rig & Render Universal Heroes (Cloud)
+
+on:
+  workflow_dispatch:
+    inputs:
+      urls_json:
+        description: "JSON array of {name, url, height, skip} hero specs"
+        required: true
+
+jobs:
+  build-and-render-v6:
+    name: Build 52-Bone 40-Anim GLBs & Render Blender Cycles Action Sheet
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout V6 pipeline tools
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/retarget_anims.py
+            tools/v6_build_heroes.py
+            tools/blender_v6_action_sheet.py
+            tools/v6_assets
+
+      - name: Install Blender, Numpy & Pillow
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender python3-numpy python3-pil curl
+          blender --version
+
+      - name: Build Universal V6 Hero GLBs & Render 6-Pose Cycles Showcase
+        env:
+          URLS_JSON: ${{ inputs.urls_json }}
+        run: |
+          mkdir -p builds/v6_glbs builds/v6_previews tmp_raw
+          python3 - << 'PY'
+          import json, os, subprocess, sys
+          sys.path.insert(0, "tools")
+          import retarget_anims as rt
+          import v6_build_heroes as vh
+
+          def make_render_copy_with_mount(master_glb, render_glb):
+              g, b = rt.read_glb(master_glb)
+              rh_idx = next(i for i, n in enumerate(g["nodes"]) if n.get("name") == "mixamorig:RightHand")
+              mnt_idx = len(g["nodes"])
+              g["nodes"].append({"name": "RightHandWeaponMount", "translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0]})
+              ch = list(g["nodes"][rh_idx].get("children", []))
+              ch.append(mnt_idx)
+              g["nodes"][rh_idx]["children"] = ch
+              rt.write_glb(render_glb, g, b)
+
+          specs = json.loads(os.environ["URLS_JSON"])
+          built_names = []
+          for sp in specs:
+              nm = sp["name"]
+              url = sp["url"]
+              h_m = float(sp.get("height", 1.72))
+              raw_glb = f"tmp_raw/{nm}_raw.glb"
+              clean_glb = f"tmp_raw/{nm}_clean.glb"
+              master_glb = f"builds/v6_glbs/{nm}_v6_master.glb"
+              render_glb = f"tmp_raw/{nm}_render.glb"
+
+              print(f"=== Downloading {nm} ===")
+              subprocess.run(["curl", "-fsSL", "-L", "--retry", "3", url, "-o", raw_glb], check=True)
+              print(f"=== Converting {nm} -> 52-bone T-pose + 40 anims (h={h_m}m) ===")
+              vh.convert_to_v6_tpose(raw_glb, clean_glb, h_m, trim_textures_to=1024)
+              vh.apply_donor_anims(clean_glb, "tools/v6_assets/anims_donor_52b.glb", master_glb)
+              make_render_copy_with_mount(master_glb, render_glb)
+
+              print(f"=== Blender Cycles 6-Pose Render: {nm} ===")
+              subprocess.run([
+                  "blender", "-b", "--python-exit-code", "1",
+                  "-P", "tools/blender_v6_action_sheet.py",
+                  "--", render_glb, "tools/v6_assets", f"builds/v6_previews/{nm}", nm
+              ], check=True)
+              built_names.append(nm)
+
+          from PIL import Image, ImageDraw, ImageFont
+          cols = ["face", "idle", "run", "rifle", "katana", "grenade"]
+          titles = ["FACE CLOSEUP", "UNARMED IDLE", "UNARMED RUN", "COLT M4A1 AIM", "KATANA WALK", "M69 GRENADE"]
+          cw, ch = 380, 480
+          pad, top_h = 14, 72
+          W = len(cols) * cw + (len(cols) + 1) * pad
+          H = top_h + len(built_names) * (ch + 44 + pad) + pad
+          sheet = Image.new("RGB", (W, H), (14, 20, 32))
+          draw = ImageDraw.Draw(sheet)
+          try:
+              f_big = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28)
+              f_sm  = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 18)
+          except Exception:
+              f_big = f_sm = ImageFont.load_default()
+          draw.text((pad, 18), "V6 ORIGINAL HEROES - 52 CANONICAL BONES & 40 BATTLE ROYALE ANIMATIONS", fill=(255, 210, 90), font=f_big)
+          y = top_h
+          for nm in built_names:
+              for ci, (sfx, lbl) in enumerate(zip(cols, titles)):
+                  x = pad + ci * (cw + pad)
+                  p = f"builds/v6_previews/{nm}_{sfx}.png"
+                  if os.path.exists(p):
+                      im = Image.open(p).convert("RGB").resize((cw, ch), Image.Resampling.LANCZOS)
+                      sheet.paste(im, (x, y))
+                  draw.rectangle([x, y + ch, x + cw, y + ch + 38], fill=(22, 32, 48))
+                  draw.text((x + 10, y + ch + 9), f"{nm} | {lbl}", fill=(130, 225, 255), font=f_sm)
+              y += ch + 44 + pad
+          sheet.save("builds/v6_previews/v6_final_heroes_showcase.png", optimize=True)
+          print("Saved v6_final_heroes_showcase.png")
+          PY
+          ls -lh builds/v6_glbs/ builds/v6_previews/
+
+      - name: Upload V6 Showcase Preview PNG
+        uses: actions/upload-artifact@v4
+        with:
+          name: v6-hero-showcase-png
+          path: builds/v6_previews/v6_final_heroes_showcase.png
+          retention-days: 14
+
+      - name: Upload V6 Rigged Master GLBs (52 Bones, 40 Anims)
+        uses: actions/upload-artifact@v4
+        with:
+          name: v6-rigged-master-glbs
+          path: builds/v6_glbs/*.glb
+          retention-days: 14
