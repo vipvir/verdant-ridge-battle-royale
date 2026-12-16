@@ -15,19 +15,38 @@ jobs:
   build-android-apk:
     name: Export Dhaka Last Survivor BR APK (arm64)
     runs-on: ubuntu-latest
-    container:
-      image: barichello/godot-ci:4.3
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Cache Godot 4.3 & Export Templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot-4.3
+            ~/.local/share/godot/export_templates/4.3.stable
+          key: godot-4.3-stable-android-v1
+
+      - name: Install Godot 4.3 & Export Templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot-4.3 ~/.local/share/godot/export_templates/4.3.stable /tmp/godot-dl
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip" -o /tmp/godot-dl/godot.zip
+          unzip -oq /tmp/godot-dl/godot.zip -d ~/godot-4.3
+          mv ~/godot-4.3/Godot_v4.3-stable_linux.x86_64 ~/godot-4.3/godot
+          chmod +x ~/godot-4.3/godot
+
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz" -o /tmp/godot-dl/templates.tpz
+          unzip -oq /tmp/godot-dl/templates.tpz -d /tmp/godot-dl/tpl
+          cp -r /tmp/godot-dl/tpl/templates/* ~/.local/share/godot/export_templates/4.3.stable/
+          rm -rf /tmp/godot-dl
+
       - name: Configure Godot export templates & Android keystore
         run: |
+          echo "$HOME/godot-4.3" >> "$GITHUB_PATH"
           mkdir -p ~/.local/share/godot/ ~/.config/godot/ ~/.android godot_project/builds/android
-          if [ -d /root/.local/share/godot/export_templates ] && [ ! -e ~/.local/share/godot/export_templates ]; then
-            ln -s /root/.local/share/godot/export_templates ~/.local/share/godot/export_templates
-          fi
 
           if [ ! -f ~/.android/debug.keystore ]; then
             keytool -keyalg RSA -genkeypair -alias androiddebugkey \
@@ -35,15 +54,10 @@ jobs:
               -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999
           fi
 
-          SDK_PATH="${ANDROID_HOME:-/usr/lib/android-sdk}"
-          if [ ! -d "$SDK_PATH" ] && [ -d /opt/android-sdk ]; then
-            SDK_PATH="/opt/android-sdk"
-          fi
-          JDK_PATH=""
-          if command -v javac >/dev/null 2>&1; then
+          SDK_PATH="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          JDK_PATH="${JAVA_HOME_17_X64:-${JAVA_HOME:-}}"
+          if [ -z "$JDK_PATH" ] && command -v javac >/dev/null 2>&1; then
             JDK_PATH="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
-          elif [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
-            JDK_PATH="/usr/lib/jvm/java-17-openjdk-amd64"
           fi
 
           SETTINGS_FILE="$HOME/.config/godot/editor_settings-4.3.tres"
