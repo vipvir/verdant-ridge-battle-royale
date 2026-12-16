@@ -167,6 +167,8 @@ scene.camera = cam_o
 
 def render_shot(suffix, loc, target, lens=55):
     cam_d.lens = lens
+    cam_d.clip_start = max(0.01, h * 0.005)
+    cam_d.clip_end = max(1000.0, h * 25.0)
     cam_o.location = Vector(loc)
     direction = Vector(target) - cam_o.location
     cam_o.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
