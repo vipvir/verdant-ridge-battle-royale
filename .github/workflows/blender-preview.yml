@@ -24,10 +24,11 @@ jobs:
             tools/blender_cloud_render.py
             godot_project/assets/characters
 
-      - name: Install Blender & Pillow
+      - name: Install Blender, Numpy & Pillow
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends blender python3-pil curl
+          sudo apt-get install -y blender python3-numpy python3-pil curl
+          blender --version
 
       - name: Download & Render Character Candidates in Blender Cycles
         env:
@@ -54,7 +55,7 @@ jobs:
 
           for nm, path in jobs:
               print(f"=== Blender Rendering {nm} ({path}) ===")
-              subprocess.run(["blender", "-b", "-P", "tools/blender_cloud_render.py", "--", path, f"builds/previews/{nm}"], check=True)
+              subprocess.run(["blender", "-b", "--python-exit-code", "1", "-P", "tools/blender_cloud_render.py", "--", path, f"builds/previews/{nm}"], check=True)
 
           # Stitch 3xN summary sheet via Pillow if multiple shots exist
           from PIL import Image, ImageDraw, ImageFont

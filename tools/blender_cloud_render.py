@@ -24,7 +24,10 @@ scene = bpy.context.scene
 scene.render.engine = "CYCLES"
 scene.cycles.device = "CPU"
 scene.cycles.samples = 48
-scene.cycles.use_denoising = True
+try:
+    scene.cycles.use_denoising = True
+except Exception:
+    pass
 scene.render.image_settings.file_format = "PNG"
 scene.render.resolution_x = 640
 scene.render.resolution_y = 800
