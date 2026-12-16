@@ -147,11 +147,11 @@ def main() -> None:
     out_dir = "/data/user/0/ai.antigem/files/home/projects/battle royale/godot_project/assets/props"
 
     specs = [
-        (f"{uploads}/c77f47a9f4ce4401/freefire_billboard.glb", f"{out_dir}/ff_billboard.glb", 7.2, None, None),
-        (f"{uploads}/75f120de883a4fdb/pubg_mobile_erangle_house.glb", f"{out_dir}/pubg_house_a.glb", None, 0.72, 0.0),
-        (f"{uploads}/07e800bcb3d74efd/pubg_mobile_house.glb", f"{out_dir}/pubg_house_b.glb", None, 0.72, 0.0),
-        (f"{uploads}/2992e3dd2e3a47d8/pubg_mobile_erangle_house (1).glb", f"{out_dir}/pubg_house_c.glb", None, 0.72, 0.0),
-        (f"{uploads}/bea95b4b71044462/three-story_pubg_house.glb", f"{out_dir}/pubg_house_3story.glb", 13.5, None, None),
+        (f"{uploads}/c77f47a9f4ce4401/freefire_billboard.glb", f"{out_dir}/ff_billboard.glb", 7.8, None, None),
+        (f"{uploads}/75f120de883a4fdb/pubg_mobile_erangle_house.glb", f"{out_dir}/pubg_house_a.glb", None, 1.08, 0.0),
+        (f"{uploads}/07e800bcb3d74efd/pubg_mobile_house.glb", f"{out_dir}/pubg_house_b.glb", None, 1.08, 0.0),
+        (f"{uploads}/2992e3dd2e3a47d8/pubg_mobile_erangle_house (1).glb", f"{out_dir}/pubg_house_c.glb", None, 1.08, 0.0),
+        (f"{uploads}/bea95b4b71044462/three-story_pubg_house.glb", f"{out_dir}/pubg_house_3story.glb", 17.5, None, None),
         (f"{uploads}/f046d575772a4e1b/free_fire_old_training_ground_3d_model_fbx.glb", f"{out_dir}/ff_training_ground.glb", None, 1.0, 11.45),
     ]
     for src, dst, th, fs, gy in specs:

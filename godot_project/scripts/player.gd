@@ -107,20 +107,20 @@ func _ready() -> void:
 func _setup_camera() -> void:
 	_cam_pivot = Node3D.new()
 	_cam_pivot.name = "CameraPivot"
-	_cam_pivot.position = Vector3(0.0, 1.65, 0.0)
+	_cam_pivot.position = Vector3(0.0, 1.58, 0.0)
 	add_child(_cam_pivot)
 
 	_spring_arm = SpringArm3D.new()
 	_spring_arm.name = "SpringArm3D"
-	_spring_arm.spring_length = 4.2
+	_spring_arm.spring_length = 3.05
 	_spring_arm.margin = 0.25
-	_spring_arm.position = Vector3(0.55, 0.15, 0.0)
+	_spring_arm.position = Vector3(0.46, 0.14, 0.0)
 	_spring_arm.collision_mask = 1
 	_cam_pivot.add_child(_spring_arm)
 
 	_camera = Camera3D.new()
 	_camera.name = "PlayerCamera"
-	_camera.fov = 66.0
+	_camera.fov = 58.0
 	_camera.far = 4500.0
 	_camera.current = true
 	_spring_arm.add_child(_camera)
@@ -143,7 +143,8 @@ func _setup_character_and_weapons() -> void:
 		_model_root.add_child(char_pivot)
 		_char_inst = char_packed.instantiate() as Node3D
 		char_pivot.add_child(_char_inst)
-		CharacterAssembler.normalize_character_scale(_char_inst, 1.82)
+		var target_h := 1.90 if (gs and str(gs.CHARACTERS.get(gs.selected_character, {}).get("gender", "M")) == "F") else 1.98
+		CharacterAssembler.normalize_character_scale(_char_inst, target_h)
 		if gs:
 			CharacterAssembler.apply_outfit_shaders(_char_inst, gs)
 		_skel = _find_skeleton(_char_inst)
@@ -1138,10 +1139,10 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(_model_root):
 		var target_model_y := -0.04 if stance == "prone" else 0.0
 		_model_root.position.y = lerpf(_model_root.position.y, target_model_y, delta * 12.0)
-	var target_cam_y := 1.65 if stance == "stand" else (1.08 if stance == "crouch" else 0.52)
+	var target_cam_y := 1.58 if stance == "stand" else (1.06 if stance == "crouch" else 0.50)
 	_cam_pivot.position.y = lerpf(_cam_pivot.position.y, target_cam_y, delta * 10.0)
-	_camera.fov = lerpf(_camera.fov, 42.0 if is_ads else 66.0, delta * 12.0)
-	_spring_arm.spring_length = lerpf(_spring_arm.spring_length, 2.5 if is_ads else 4.2, delta * 12.0)
+	_camera.fov = lerpf(_camera.fov, 40.0 if is_ads else 58.0, delta * 12.0)
+	_spring_arm.spring_length = lerpf(_spring_arm.spring_length, 2.15 if is_ads else 3.05, delta * 12.0)
 	_cam_pivot.rotation = Vector3(_pitch, _yaw, 0.0)
 
 	var kb_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_backward")

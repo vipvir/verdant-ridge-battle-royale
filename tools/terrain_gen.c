@@ -380,29 +380,39 @@ static double eval_base_terrain(double x, double z) {
         }
     }
 
-    /* Level bridgehead pads (dry >= 5.5m, capped <= 21m) & carve clear channels under all 5 bridges */
+    /* Level bridgehead approach pads behind abutments & carve clear channels under all 5 bridges */
     for (int i = 0; i < g_num_roads; i++) {
         if (!g_roads[i].is_bridge) continue;
-        double da = hypot(x - g_roads[i].ax, z - g_roads[i].az);
+        double dx = g_roads[i].bx - g_roads[i].ax;
+        double dz = g_roads[i].bz - g_roads[i].az;
+        double blen = hypot(dx, dz);
+        if (blen < 1.0) continue;
+        double ux = dx / blen, uz = dz / blen;
+
+        /* Level road approach aprons extending 12m behind bridgeheads (without protruding into span) */
+        double ap_ax = g_roads[i].ax - ux * 10.0, ap_az = g_roads[i].az - uz * 10.0;
+        double da = hypot(x - ap_ax, z - ap_az);
         if (da < 24.0) {
             double wa = 1.0 - smoothstep(10.0, 24.0, da);
-            double target_a = clampd(hills, 5.5, 20.0);
+            double target_a = clampd(hills, 6.0, 19.5);
             hills = lerpd(hills, target_a, wa);
         }
-        double db = hypot(x - g_roads[i].bx, z - g_roads[i].bz);
+        double ap_bx = g_roads[i].bx + ux * 10.0, ap_bz = g_roads[i].bz + uz * 10.0;
+        double db = hypot(x - ap_bx, z - ap_bz);
         if (db < 24.0) {
             double wb = 1.0 - smoothstep(10.0, 24.0, db);
-            double target_b = clampd(hills, 5.5, 20.0);
+            double target_b = clampd(hills, 6.0, 19.5);
             hills = lerpd(hills, target_b, wb);
         }
+
         double bt = 0.0;
         double bd = dist_seg(x, z, g_roads[i].ax, g_roads[i].az, g_roads[i].bx, g_roads[i].bz, &bt);
-        if (bd < 22.0 && bt > 0.14 && bt < 0.86) {
-            double mid_w = smoothstep(0.14, 0.28, bt) * (1.0 - smoothstep(0.72, 0.86, bt));
-            double lat_w = 1.0 - smoothstep(10.0, 22.0, bd);
+        if (bd < 22.0 && bt > 0.02 && bt < 0.98) {
+            double mid_w = smoothstep(0.02, 0.09, bt) * (1.0 - smoothstep(0.91, 0.98, bt));
+            double lat_w = 1.0 - smoothstep(9.0, 22.0, bd);
             double w_carve = mid_w * lat_w;
-            if (hills > -2.5) {
-                hills = lerpd(hills, -2.8, w_carve);
+            if (hills > -2.8) {
+                hills = lerpd(hills, -3.2, w_carve);
             }
         }
     }

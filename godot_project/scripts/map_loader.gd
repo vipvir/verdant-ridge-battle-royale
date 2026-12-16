@@ -189,20 +189,20 @@ func _spawn_ff_pubg_landmarks() -> void:
 	var placements := [
 		# Free Fire Training Ground + compound houses at Training Yard (-260, 120)
 		["res://assets/props/ff_training_ground.glb", -265.0, 115.0, 0.2, -0.08, true],
-		["res://assets/props/pubg_house_a.glb", -225.0, 152.0, -0.4, -0.05, true],
-		["res://assets/props/pubg_house_b.glb", -298.0, 158.0, 0.8, -0.05, true],
-		["res://assets/props/ff_billboard.glb", -228.0, 178.0, 0.5, -0.12, true],
+		["res://assets/props/pubg_house_a.glb", -206.0, 168.0, -0.4, -0.05, true],
+		["res://assets/props/pubg_house_b.glb", -314.0, 170.0, 0.8, -0.05, true],
+		["res://assets/props/ff_billboard.glb", -228.0, 194.0, 0.5, -0.12, true],
 
-		# Verdant Hollow Main Town (40, 320) — expanded full BR town with 10 houses & billboards
+		# Verdant Hollow Main Town (40, 320) — spaced cleanly for full-size 26-35m PUBG houses
 		["res://assets/props/pubg_house_3story.glb", 10.0, 305.0, 0.0, -0.15, true],
 		["res://assets/props/pubg_house_3story.glb", 72.0, 345.0, 1.57, -0.15, true],
-		["res://assets/props/pubg_house_a.glb", -28.0, 345.0, 0.25, -0.05, true],
-		["res://assets/props/pubg_house_b.glb", 68.0, 298.0, -0.35, -0.05, true],
-		["res://assets/props/pubg_house_c.glb", -34.0, 298.0, 1.45, -0.05, true],
-		["res://assets/props/pubg_house_a.glb", 24.0, 368.0, 3.14, -0.05, true],
-		["res://assets/props/pubg_house_b.glb", -12.0, 392.0, 0.1, -0.05, true],
-		["res://assets/props/pubg_house_c.glb", 96.0, 322.0, -1.57, -0.05, true],
-		["res://assets/props/pubg_house_3story.glb", 54.0, 392.0, 3.14, -0.15, true],
+		["res://assets/props/pubg_house_a.glb", -36.0, 348.0, 0.25, -0.05, true],
+		["res://assets/props/pubg_house_b.glb", 68.0, 294.0, -0.35, -0.05, true],
+		["res://assets/props/pubg_house_c.glb", -38.0, 294.0, 1.45, -0.05, true],
+		["res://assets/props/pubg_house_a.glb", 22.0, 378.0, 3.14, -0.05, true],
+		["res://assets/props/pubg_house_b.glb", -16.0, 404.0, 0.1, -0.05, true],
+		["res://assets/props/pubg_house_c.glb", 114.0, 330.0, -1.57, -0.05, true],
+		["res://assets/props/pubg_house_3story.glb", 58.0, 402.0, 3.14, -0.15, true],
 		["res://assets/props/ff_billboard.glb", 38.0, 266.0, 0.0, -0.12, true],
 		["res://assets/props/ff_billboard.glb", 102.0, 274.0, -0.6, -0.12, true],
 
@@ -213,8 +213,8 @@ func _spawn_ff_pubg_landmarks() -> void:
 
 		# Summit Citadel (160, -220)
 		["res://assets/props/pubg_house_3story.glb", 184.0, -195.0, 0.2, -0.15, true],
-		["res://assets/props/pubg_house_b.glb", 142.0, -210.0, 0.35, -0.05, true],
-		["res://assets/props/pubg_house_c.glb", 132.0, -246.0, -1.2, -0.05, true],
+		["res://assets/props/pubg_house_b.glb", 138.0, -206.0, 0.35, -0.05, true],
+		["res://assets/props/pubg_house_c.glb", 128.0, -252.0, -1.2, -0.05, true],
 
 		# Skyline Airfield (420, -440)
 		["res://assets/props/pubg_house_3story.glb", 376.0, -478.0, -0.6, -0.15, true],
@@ -227,18 +227,18 @@ func _spawn_ff_pubg_landmarks() -> void:
 
 		# Port Coral (-580, 640) & Ironworks (-160, 560)
 		["res://assets/props/pubg_house_3story.glb", -618.0, 658.0, 0.3, -0.15, true],
-		["res://assets/props/pubg_house_c.glb", -562.0, 620.0, 0.4, -0.05, true],
-		["res://assets/props/pubg_house_a.glb", -546.0, 668.0, -1.1, -0.05, true],
+		["res://assets/props/pubg_house_c.glb", -560.0, 616.0, 0.4, -0.05, true],
+		["res://assets/props/pubg_house_a.glb", -542.0, 672.0, -1.1, -0.05, true],
 		["res://assets/props/pubg_house_b.glb", -196.0, 596.0, 0.5, -0.05, true],
 		["res://assets/props/pubg_house_a.glb", -124.0, 536.0, -0.4, -0.05, true],
 
 		# Terrace Farms (520, 40), Cliffside Ruins (-640, -60) & Beacon Crag (740, -560)
-		["res://assets/props/pubg_house_a.glb", 500.0, 22.0, 0.25, -0.05, true],
-		["res://assets/props/pubg_house_b.glb", 542.0, 58.0, -0.8, -0.05, true],
-		["res://assets/props/pubg_house_c.glb", 494.0, 66.0, 1.3, -0.05, true],
+		["res://assets/props/pubg_house_a.glb", 498.0, 18.0, 0.25, -0.05, true],
+		["res://assets/props/pubg_house_b.glb", 548.0, 62.0, -0.8, -0.05, true],
+		["res://assets/props/pubg_house_c.glb", 492.0, 74.0, 1.3, -0.05, true],
 		["res://assets/props/pubg_house_b.glb", -658.0, -38.0, -0.3, -0.05, true],
 		["res://assets/props/pubg_house_3story.glb", 756.0, -536.0, 0.6, -0.15, true],
-		["res://assets/props/pubg_house_a.glb", 718.0, -578.0, -0.9, -0.05, true],
+		["res://assets/props/pubg_house_a.glb", 714.0, -582.0, -0.9, -0.05, true],
 	]
 
 	for item in placements:

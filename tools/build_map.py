@@ -113,10 +113,10 @@ def build_pois_and_bridges(hf: list[float]) -> tuple[list[Mesh], list[dict], lis
     y = sample_h(hf, cx, cz)
     # Central terraced stone courtyard + observatory + 2 side barracks + watchtower
     add_box(m_citadel, cx, y - 0.5, cz, 44.0, 1.5, 44.0, 0.25, (3, 1))
-    add_gable_house(m_citadel, cx, y + 1.0, cz - 10.0, 18.0, 12.0, 7.0, 3.2, 0.25, (3, 1), (2, 0))
-    add_cylinder(m_citadel, cx + 14.0, y + 1.0, cz + 12.0, 5.5, 5.5, 8.5, 12, (3, 0))
-    add_cylinder(m_citadel, cx + 14.0, y + 9.5, cz + 12.0, 5.2, 1.2, 3.2, 12, (2, 3))
-    add_gable_house(m_citadel, cx - 18.0, y, cz + 14.0, 12.0, 9.0, 4.5, 2.2, 0.4, (0, 0), (1, 0))
+    add_gable_house(m_citadel, cx, y + 1.0, cz - 10.0, 22.0, 15.0, 8.2, 3.6, 0.25, (3, 1), (2, 0))
+    add_cylinder(m_citadel, cx + 14.0, y + 1.0, cz + 12.0, 6.2, 6.2, 9.5, 12, (3, 0))
+    add_cylinder(m_citadel, cx + 14.0, y + 10.5, cz + 12.0, 5.8, 1.4, 3.5, 12, (2, 3))
+    add_gable_house(m_citadel, cx - 20.0, y, cz + 16.0, 16.5, 12.0, 6.6, 2.8, 0.4, (0, 0), (1, 0))
     add_watchtower(m_citadel, cx - 28.0, sample_h(hf, cx - 28.0, cz - 24.0), cz - 24.0, 0.3)
     # Stone perimeter bastions
     for ox, oz, ang in [(0, 26, 0.25), (26, 0, 1.82), (-26, 2, 1.82)]:
@@ -220,13 +220,13 @@ def build_pois_and_bridges(hf: list[float]) -> tuple[list[Mesh], list[dict], lis
     m_farm = Mesh("POI_Terrace_Farms", material="atlas")
     fx0, fz0 = 520.0, 40.0
     for lx, lz, w, d, wh, yaw in [
-        (-28, -24, 14, 10, 5.0, 0.2),
-        (24, -18, 12, 10, 4.5, -0.3),
-        (-16, 28, 16, 11, 5.5, 0.1),
-        (30, 26, 11, 9, 4.2, 0.5),
+        (-30, -26, 17, 13, 6.8, 0.2),
+        (28, -20, 16, 12, 6.5, -0.3),
+        (-18, 30, 19, 14, 7.2, 0.1),
+        (32, 28, 16, 12, 6.4, 0.5),
     ]:
         px, pz = fx0 + lx, fz0 + lz
-        add_gable_house(m_farm, px, sample_h(hf, px, pz), pz, w, d, wh, 3.0, yaw, (0, 2), (1, 0))
+        add_gable_house(m_farm, px, sample_h(hf, px, pz), pz, w, d, wh, 3.4, yaw, (0, 2), (1, 0))
     # 2 farm silos / windmill towers
     for lx, lz in [(-4, -38), (46, -4)]:
         px, pz = fx0 + lx, fz0 + lz
@@ -250,7 +250,7 @@ def build_pois_and_bridges(hf: list[float]) -> tuple[list[Mesh], list[dict], lis
     m_beacon = Mesh("POI_Beacon_Crag", material="atlas")
     bx0, bz0 = 740.0, -560.0
     add_lighthouse(m_beacon, bx0 + 18.0, sample_h(hf, bx0 + 18.0, bz0 - 14.0), bz0 - 14.0)
-    add_gable_house(m_beacon, bx0 - 18.0, sample_h(hf, bx0 - 18.0, bz0 + 12.0), bz0 + 12.0, 13.0, 10.0, 4.8, 2.4, 0.5, (3, 3), (2, 0))
+    add_gable_house(m_beacon, bx0 - 20.0, sample_h(hf, bx0 - 20.0, bz0 + 14.0), bz0 + 14.0, 17.5, 13.0, 6.8, 3.0, 0.5, (3, 3), (2, 0))
     add_box(m_beacon, bx0 - 4.0, sample_h(hf, bx0 - 4.0, bz0 + 28.0), bz0 + 28.0, 12.0, 0.5, 12.0, 0.0, (1, 2))
     meshes.append(m_beacon)
     keepout.append((bx0, bz0, 75.0))

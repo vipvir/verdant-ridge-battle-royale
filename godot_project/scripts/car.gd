@@ -157,7 +157,9 @@ func _setup_car_visual() -> void:
 		_car_root.add_child(car_pivot)
 		var inst := packed.instantiate() as Node3D
 		if vid == "ff_pickup":
-			inst.scale = Vector3(1.1, 1.1, 1.1)
+			inst.scale = Vector3(1.16, 1.16, 1.16)
+		else:
+			inst.scale = Vector3(1.10, 1.10, 1.10)
 		car_pivot.add_child(inst)
 		_find_wheels(inst)
 		if gs and (vskin_id in gs.VEHICLE_SKINS):

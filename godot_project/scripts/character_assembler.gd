@@ -61,7 +61,8 @@ static func compute_character_height(char_inst: Node3D) -> float:
 	var h := p.y - char_inst.global_position.y
 	if "headtop_end" in ids:
 		return maxf(0.1, h)
-	return maxf(0.1, h + 0.18)
+	# V6 52-bone heroes stop at Head (~0.22m below crown)
+	return maxf(0.1, h + 0.22)
 
 
 static func normalize_character_scale(char_inst: Node3D, target_height: float = 1.80) -> void:

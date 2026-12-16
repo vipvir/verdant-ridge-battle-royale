@@ -11,7 +11,7 @@ var player_level: int = 72
 var gold_coins: int = 842760
 var diamonds: int = 24580
 
-var selected_character: String = "bunny"      # bunny, male1, male2, fem1, fem2
+var selected_character: String = "male1"      # male1, male2, fem1, fem2
 var equipped_top: String = "original"
 var equipped_pants: String = "original"
 var equipped_shoes: String = "original"
@@ -25,11 +25,10 @@ var equipped_vehicle_skin: String = "cyber_cyan"
 var equipped_pet: String = "cyber_wolf"
 
 const CHARACTERS := {
-	"bunny": {"name": "Bunny Bundle", "tag": "SPECIAL BUNDLE",    "glb": "res://assets/characters/bunny_bundle.glb", "gender": "M"},
-	"male1": {"name": "Vanguard",     "tag": "MALE 1 - STREET",   "glb": "res://assets/characters/male1.glb",        "gender": "M"},
-	"male2": {"name": "Commando",     "tag": "MALE 2 - TACTICAL", "glb": "res://assets/characters/male2.glb",        "gender": "M"},
-	"fem1":  {"name": "Cyber Girl",   "tag": "FEMALE 1 - STRIKER","glb": "res://assets/characters/fem1.glb",         "gender": "F"},
-	"fem2":  {"name": "Neon Nova",    "tag": "FEMALE 2 - ASSAULT","glb": "res://assets/characters/fem2.glb",         "gender": "F"},
+	"male1": {"name": "Manuel", "tag": "MALE 1 - STREET",   "glb": "res://assets/characters/male1.glb", "gender": "M"},
+	"male2": {"name": "Nathan", "tag": "MALE 2 - CASUAL",   "glb": "res://assets/characters/male2.glb", "gender": "M"},
+	"fem1":  {"name": "Alina",  "tag": "FEMALE 1 - STRIKER","glb": "res://assets/characters/fem1.glb",  "gender": "F"},
+	"fem2":  {"name": "Aria",   "tag": "FEMALE 2 - ASSAULT","glb": "res://assets/characters/fem2.glb",  "gender": "F"},
 }
 
 const FASHION_STYLES := [
@@ -229,7 +228,7 @@ func load_loadout() -> void:
 	equipped_vehicle = str(cfg.get_value("loadout", "vehicle", equipped_vehicle))
 	equipped_vehicle_skin = str(cfg.get_value("loadout", "vehicle_skin", equipped_vehicle_skin))
 	equipped_pet = str(cfg.get_value("loadout", "pet", equipped_pet))
-	if not (selected_character in CHARACTERS): selected_character = "bunny"
+	if not (selected_character in CHARACTERS): selected_character = "male1"
 	if not (equipped_gun in WEAPONS): equipped_gun = "akm"
 	if not (equipped_gun_skin in WEAPON_SKINS): equipped_gun_skin = "dragon_flame"
 	if not (equipped_vehicle in VEHICLES): equipped_vehicle = "skyline_gtr"

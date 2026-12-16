@@ -6,10 +6,10 @@ extends CharacterBody3D
 
 const BOT_PROFILES := {
 	"bunny": {
-		"name": "Bunny Raider",
+		"name": "Manuel Raider",
 		"category": "character",
-		"glb": "res://assets/free_fire_character.glb",
-		"scale": 2.15,
+		"glb": "res://assets/characters/male1.glb",
+		"scale": 1.11,
 		"y_off": 0.0,
 		"yaw_off": PI,
 		"idle": "pistol_idle",
@@ -27,14 +27,14 @@ const BOT_PROFILES := {
 		"cooldown": 1.05,
 		"bolt_color": Color(1.0, 0.85, 0.30),
 		"radius": 0.40,
-		"height": 1.80,
+		"height": 1.96,
 		"hold_pistol": true,
 	},
 	"specops": {
 		"name": "SpecOps Trooper",
 		"category": "character",
 		"glb": "res://assets/bot_specops.glb",
-		"scale": 0.48,
+		"scale": 0.42,
 		"y_off": 0.0,
 		"yaw_off": PI,
 		"idle": "SMGpose",
@@ -52,14 +52,14 @@ const BOT_PROFILES := {
 		"cooldown": 0.90,
 		"bolt_color": Color(1.0, 0.72, 0.22),
 		"radius": 0.42,
-		"height": 1.80,
+		"height": 1.98,
 		"hold_pistol": false,
 	},
 	"scifi": {
-		"name": "Vanguard Exo",
+		"name": "Nathan Striker",
 		"category": "character",
-		"glb": "res://assets/bot_scifi_male.glb",
-		"scale": 1.05,
+		"glb": "res://assets/characters/male2.glb",
+		"scale": 1.10,
 		"y_off": 0.0,
 		"yaw_off": PI,
 		"idle": "pistol_idle",
@@ -77,14 +77,14 @@ const BOT_PROFILES := {
 		"cooldown": 0.98,
 		"bolt_color": Color(0.35, 0.85, 1.0),
 		"radius": 0.42,
-		"height": 1.82,
+		"height": 1.96,
 		"hold_pistol": true,
 	},
 	"cyber": {
-		"name": "Cyber Striker",
+		"name": "Alina Hunter",
 		"category": "character",
-		"glb": "res://assets/bot_cyber_girl.glb",
-		"scale": 0.0108,
+		"glb": "res://assets/characters/fem1.glb",
+		"scale": 1.13,
 		"y_off": 0.0,
 		"yaw_off": PI,
 		"idle": "pistol_idle",
@@ -102,15 +102,15 @@ const BOT_PROFILES := {
 		"cooldown": 0.92,
 		"bolt_color": Color(1.0, 0.35, 0.82),
 		"radius": 0.38,
-		"height": 1.74,
+		"height": 1.88,
 		"hold_pistol": true,
 	},
 	"wolf": {
 		"name": "Alpha Wolf",
 		"category": "animal",
 		"glb": "res://assets/bot_wolf.glb",
-		"scale": 0.92,
-		"y_off": 0.62,
+		"scale": 1.08,
+		"y_off": 0.72,
 		"yaw_off": PI,
 		"idle": "04_Idle",
 		"walk": "02_walk",
@@ -126,15 +126,15 @@ const BOT_PROFILES := {
 		"damage": 9.0,
 		"cooldown": 1.05,
 		"bolt_color": Color(1.0, 0.55, 0.2),
-		"radius": 0.52,
-		"height": 1.05,
+		"radius": 0.54,
+		"height": 1.20,
 		"hold_pistol": false,
 	},
 	"raptor": {
 		"name": "Apex Raptor",
 		"category": "animal",
 		"glb": "res://assets/bot_raptor.glb",
-		"scale": 1.45,
+		"scale": 1.65,
 		"y_off": 0.0,
 		"yaw_off": PI * 0.5,
 		"idle": "Idle",
@@ -151,15 +151,15 @@ const BOT_PROFILES := {
 		"damage": 12.0,
 		"cooldown": 1.00,
 		"bolt_color": Color(1.0, 0.45, 0.15),
-		"radius": 0.55,
-		"height": 1.45,
+		"radius": 0.60,
+		"height": 1.65,
 		"hold_pistol": false,
 	},
 	"phobos": {
 		"name": "Alien Phobos",
 		"category": "alien",
 		"glb": "res://assets/bot_alien_phobos.glb",
-		"scale": 1.18,
+		"scale": 1.38,
 		"y_off": 0.0,
 		"yaw_off": PI,
 		"idle": "zbs_phobos_qc_skeleton|zbs_idle1",
@@ -176,16 +176,16 @@ const BOT_PROFILES := {
 		"damage": 16.0,
 		"cooldown": 1.25,
 		"bolt_color": Color(0.55, 1.0, 0.25),
-		"radius": 0.65,
-		"height": 2.15,
+		"radius": 0.72,
+		"height": 2.42,
 		"hold_pistol": false,
 	},
 	"alien_grey": {
 		"name": "Grey Invader",
 		"category": "alien",
 		"glb": "res://assets/bot_alien_grey.glb",
-		"scale": 0.62,
-		"y_off": 0.596,
+		"scale": 1.10,
+		"y_off": 1.057,
 		"yaw_off": PI,
 		"idle": "pistol_idle",
 		"walk": "pistol_walk",
@@ -201,8 +201,8 @@ const BOT_PROFILES := {
 		"damage": 8.5,
 		"cooldown": 1.00,
 		"bolt_color": Color(0.28, 1.0, 0.45),
-		"radius": 0.42,
-		"height": 1.88,
+		"radius": 0.44,
+		"height": 1.94,
 		"hold_pistol": true,
 	},
 }
@@ -374,15 +374,11 @@ func _attach_pistol_visual(inst: Node3D) -> void:
 	skel.add_child(bone_att)
 
 	var p_vis := pistol_scene.instantiate() as Node3D
-	# Compensate cm-rigged skeletons (scale ~100 bone space under 0.01 node)
-	var bname_lower := bone_att.bone_name.to_lower()
-	var is_cm := (bot_kind == "bunny" or bot_kind == "cyber")
-	var ps := 12.0 if is_cm else 0.12
-	p_vis.scale = Vector3.ONE * ps
-	p_vis.position = Vector3(0.0, 9.0, 3.0) if is_cm else Vector3(0.0, 0.09, 0.03)
+	var b_sc := bone_att.global_transform.basis.x.length()
+	var inv_s := 1.0 / b_sc if b_sc > 0.001 else 1.0
+	p_vis.scale = Vector3.ONE * (0.12 * inv_s)
+	p_vis.position = Vector3(0.0, 0.09 * inv_s, 0.03 * inv_s)
 	p_vis.rotation_degrees = Vector3(82.0, 0.0, -90.0)
-	if bname_lower.contains("035") or bot_kind == "bunny":
-		p_vis.position = Vector3(0.0, 8.5, 3.0)
 	bone_att.add_child(p_vis)
 
 

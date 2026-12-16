@@ -217,12 +217,13 @@ func _rebuild_3d_hero_and_pet() -> void:
 		_vehicle_node.queue_free()
 		_vehicle_node = null
 
-	var cspec: Dictionary = _gs().CHARACTERS.get(_gs().selected_character, _gs().CHARACTERS["bunny"])
+	var cspec: Dictionary = _gs().CHARACTERS.get(_gs().selected_character, _gs().CHARACTERS["male1"])
 	var packed := load(cspec["glb"]) as PackedScene
 	if packed:
 		_hero_model = packed.instantiate() as Node3D
 		_hero_pivot.add_child(_hero_model)
-		CharacterAssembler.normalize_character_scale(_hero_model, 1.82)
+		var target_h := 1.90 if str(cspec.get("gender", "M")) == "F" else 1.98
+		CharacterAssembler.normalize_character_scale(_hero_model, target_h)
 		CharacterAssembler.apply_outfit_shaders(_hero_model, _gs())
 
 		var skel := CharacterAssembler.find_skeleton(_hero_model)
@@ -753,10 +754,10 @@ func _refresh_vault_grid() -> void:
 				_refresh_vault_grid()
 				_show_toast("EQUIPPED: %s" % item["name"])))
 	elif _vault_tab == "chars":
-		for cid in ["bunny", "male1", "male2", "fem1", "fem2"]:
+		for cid in ["male1", "male2", "fem1", "fem2"]:
 			var cs: Dictionary = _gs().CHARACTERS[cid]
 			var eq: bool = (_gs().selected_character == cid)
-			var c_col := Color(0.25, 0.88, 1.0) if cid == "bunny" else (Color(0.95, 0.75, 0.25) if cs["gender"] == "M" else Color(0.95, 0.45, 0.75))
+			var c_col := Color(0.95, 0.75, 0.25) if cs["gender"] == "M" else Color(0.95, 0.45, 0.75)
 			_grid_container.add_child(_build_thumb_card(cs["name"], cs["tag"], "res://assets/ui/cards/char_%s.png" % cid, c_col, eq, func():
 				_gs().set_slot("character", cid)
 				_rebuild_3d_hero_and_pet()
