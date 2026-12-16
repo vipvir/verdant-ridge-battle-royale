@@ -1,0 +1,41 @@
+name: Publish APK to GitHub Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Workflow run ID containing dhaka-last-survivor-br-apk"
+        required: true
+        type: string
+      tag:
+        description: "Release tag"
+        required: true
+        default: "v0.6-br"
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK artifact from Cloud run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p apk_out
+          gh run download "${{ inputs.run_id }}" --repo "${{ github.repository }}" -n dhaka-last-survivor-br-apk -D apk_out
+          ls -lh apk_out
+
+      - name: Upload APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(find apk_out -name '*.apk' | head -n1)
+          gh release delete "${{ inputs.tag }}" --repo "${{ github.repository }}" -y || true
+          gh release create "${{ inputs.tag }}" "$APK" \
+            --repo "${{ github.repository }}" \
+            --title "Dhaka Last Survivor BR (${{ inputs.tag }})" \
+            --notes "Direct Android APK (arm64) from Cloud Run ${{ inputs.run_id }}"
