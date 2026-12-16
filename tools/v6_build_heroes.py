@@ -238,27 +238,52 @@ CANON_ORDER = [
 def convert_to_v6_tpose(src_glb, dst_glb, target_height, skip_mat_substrings=("cornea", "tearline", "eye_occlusion"), trim_textures_to=1024):
     sg, sb = rt.read_glb(src_glb)
     snodes = sg["nodes"]
-    sskin = sg["skins"][0]
-    sj_nodes = sskin["joints"]
-    sibms = rt.read_accessor(sg, sb, sskin["inverseBindMatrices"])
+    pm = rt.parent_map(snodes)
+    node_G = rt.eval_globals(snodes, pm)
 
-    # True glTF bind-pose world transform of each joint IS inv(IBM[k]) in raw mesh space!
-    # That makes raw attrs["POSITION"] already the exact static bind-pose geometry (immune to frame-0 dance/walk!).
-    bind_J = [inv_m4(m4c(sibms[k])) for k in range(len(sj_nodes))]
-    joint_canon = [map_joint_to_canon(snodes[j].get("name", ""))[0] for j in sj_nodes]
-
+    # Support multi-skin GLBs: compute canonical mapping and bind-pose joint positions across ALL skins.
+    # True glTF bind-pose transform of each joint IS inv(IBM[k]) in its mesh space!
+    skins_canon = []
     src_pos_w = {}
     eye_positions = []
-    for k, j in enumerate(sj_nodes):
-        raw = snodes[j].get("name", "")
-        cn = joint_canon[k]
-        M = bind_J[k]
-        pos_k = [M[0][3], M[1][3], M[2][3]]
-        if is_exact_anchor(raw) or cn not in src_pos_w:
-            src_pos_w[cn] = pos_k
-        rl = raw.lower()
-        if "eye" in rl and not any(t in rl for t in ("brow", "lid", "end", "occl")):
-            eye_positions.append(pos_k)
+    for sk in sg.get("skins", []):
+        sj_nodes = sk["joints"]
+        sibms = rt.read_accessor(sg, sb, sk["inverseBindMatrices"])
+        cur_canon = [map_joint_to_canon(snodes[j].get("name", ""))[0] for j in sj_nodes]
+        skins_canon.append(cur_canon)
+        for k, j in enumerate(sj_nodes):
+            raw = snodes[j].get("name", "")
+            cn = cur_canon[k]
+            M = inv_m4(m4c(sibms[k]))
+            pos_k = [M[0][3], M[1][3], M[2][3]]
+            if is_exact_anchor(raw) or cn not in src_pos_w:
+                src_pos_w[cn] = pos_k
+            rl = raw.lower()
+            if "eye" in rl and not any(t in rl for t in ("brow", "lid", "end", "occl")):
+                eye_positions.append(pos_k)
+
+    def _find_ancestor_canon(ni):
+        cur = ni
+        while cur is not None:
+            cn = map_joint_to_canon(snodes[cur].get("name", ""))[0]
+            if cn in src_pos_w:
+                return cn
+            cur = pm.get(cur)
+        return "Head" if "Head" in src_pos_w else "Hips"
+
+    def _xform_pt(M, p):
+        return [
+            M[0][0]*p[0] + M[0][1]*p[1] + M[0][2]*p[2] + M[0][3],
+            M[1][0]*p[0] + M[1][1]*p[1] + M[1][2]*p[2] + M[1][3],
+            M[2][0]*p[0] + M[2][1]*p[1] + M[2][2]*p[2] + M[2][3],
+        ]
+
+    def _xform_nrm(M, n):
+        return vnorm([
+            M[0][0]*n[0] + M[0][1]*n[1] + M[0][2]*n[2],
+            M[1][0]*n[0] + M[1][1]*n[1] + M[1][2]*n[2],
+            M[2][0]*n[0] + M[2][1]*n[1] + M[2][2]*n[2],
+        ])
 
     # Read primitives strictly in bind-pose mesh space
     prim_data = []
@@ -267,6 +292,8 @@ def convert_to_v6_tpose(src_glb, dst_glb, target_height, skip_mat_substrings=("c
         if "mesh" not in nd:
             continue
         m_nm = (sg["meshes"][nd["mesh"]].get("name") or nd.get("name") or "").lower()
+        sk_idx = nd.get("skin", 0) if skins_canon else None
+        cur_canon = skins_canon[sk_idx] if (sk_idx is not None and 0 <= sk_idx < len(skins_canon)) else None
         for pr in sg["meshes"][nd["mesh"]]["primitives"]:
             attrs = pr.get("attributes", {})
             if "POSITION" not in attrs or "indices" not in pr:
@@ -279,11 +306,24 @@ def convert_to_v6_tpose(src_glb, dst_glb, target_height, skip_mat_substrings=("c
             pos = [list(v) for v in rt.read_accessor(sg, sb, attrs["POSITION"])]
             nrm = [list(v) for v in rt.read_accessor(sg, sb, attrs["NORMAL"])] if "NORMAL" in attrs else [[0.0, 1.0, 0.0]] * len(pos)
             uv  = [list(v) for v in rt.read_accessor(sg, sb, attrs["TEXCOORD_0"])] if "TEXCOORD_0" in attrs else [[0.0, 0.0]] * len(pos)
-            jid = rt.read_accessor(sg, sb, attrs["JOINTS_0"])
-            jwt = rt.read_accessor(sg, sb, attrs["WEIGHTS_0"])
             idx = list(rt.read_accessor(sg, sb, pr["indices"]))
-            cjtok = [[joint_canon[js[k]] for k in range(4)] for js in jid]
-            cjwt  = [list(ws) for ws in jwt]
+            if cur_canon is not None and "JOINTS_0" in attrs and "WEIGHTS_0" in attrs and "skin" in nd:
+                jid = rt.read_accessor(sg, sb, attrs["JOINTS_0"])
+                jwt = rt.read_accessor(sg, sb, attrs["WEIGHTS_0"])
+                n_j = len(cur_canon)
+                cjtok = [
+                    [cur_canon[js[k]] if (ws[k] > 1e-6 and 0 <= js[k] < n_j) else "Hips" for k in range(4)]
+                    for js, ws in zip(jid, jwt)
+                ]
+                cjwt = [list(ws) for ws in jwt]
+            else:
+                # Unskinned rigid attachment (e.g. hair/eyes/accessory parented to a bone node)
+                M_g = node_G[ni]
+                pos = [_xform_pt(M_g, p) for p in pos]
+                nrm = [_xform_nrm(M_g, n) for n in nrm]
+                attach_cn = _find_ancestor_canon(ni)
+                cjtok = [[attach_cn, "Hips", "Hips", "Hips"] for _ in pos]
+                cjwt = [[1.0, 0.0, 0.0, 0.0] for _ in pos]
             all_verts.extend(pos)
             prim_data.append({"mi": mi, "mt_name": mt_name, "pos": pos, "nrm": nrm, "uv": uv, "jtok": cjtok, "jwt": cjwt, "idx": idx})
 
