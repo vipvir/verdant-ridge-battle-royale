@@ -4,9 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       model_path:
-        description: "Path to GLB character inside repository"
-        required: true
+        description: "Single GLB path inside repository (if urls_json is empty)"
+        required: false
         default: "godot_project/assets/characters/male1.glb"
+      urls_json:
+        description: "Optional JSON array of {name, url} objects to download & compare in cloud"
+        required: false
+        default: ""
 
 jobs:
   blender-render:
@@ -15,21 +19,90 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/blender_cloud_render.py
+            godot_project/assets/characters
 
-      - name: Install Blender & Python Pillow
+      - name: Install Blender & Pillow
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends blender
+          sudo apt-get install -y --no-install-recommends blender python3-pil curl
 
-      - name: Render Face + Front + Back PBR PNGs
+      - name: Download & Render Character Candidates in Blender Cycles
+        env:
+          URLS_JSON: ${{ inputs.urls_json }}
+          SINGLE_PATH: ${{ inputs.model_path }}
         run: |
-          mkdir -p builds/previews
-          blender -b -P tools/blender_cloud_render.py -- "${{ inputs.model_path }}" builds/previews/hero
+          mkdir -p builds/previews tmp_models
+          python3 - << 'PY'
+          import json, os, subprocess, urllib.request
+          urls_raw = os.environ.get("URLS_JSON", "").strip()
+          single = os.environ.get("SINGLE_PATH", "").strip()
+          jobs = []
+          if urls_raw:
+              items = json.loads(urls_raw)
+              for it in items:
+                  nm = it["name"]
+                  url = it["url"]
+                  dst = f"tmp_models/{nm}.glb"
+                  print(f"Downloading {nm}...")
+                  subprocess.run(["curl", "-fsSL", "-L", "--retry", "3", url, "-o", dst], check=True)
+                  jobs.append((nm, dst))
+          elif single:
+              jobs.append(("hero", single))
+
+          for nm, path in jobs:
+              print(f"=== Blender Rendering {nm} ({path}) ===")
+              subprocess.run(["blender", "-b", "-P", "tools/blender_cloud_render.py", "--", path, f"builds/previews/{nm}"], check=True)
+
+          # Stitch 3xN summary sheet via Pillow if multiple shots exist
+          from PIL import Image, ImageDraw, ImageFont
+          rows = []
+          for nm, _ in jobs:
+              imgs = []
+              for sfx in ("face", "front", "back"):
+                  p = f"builds/previews/{nm}_{sfx}.png"
+                  if os.path.exists(p):
+                      imgs.append((sfx.upper(), Image.open(p).convert("RGB")))
+              if imgs:
+                  rows.append((nm, imgs))
+          if rows:
+              cw, ch = 520, 650
+              pad, top_h = 18, 72
+              W = 3 * cw + 4 * pad
+              H = top_h + len(rows) * (ch + 44 + pad) + pad
+              sheet = Image.new("RGB", (W, H), (14, 20, 32))
+              draw = ImageDraw.Draw(sheet)
+              try:
+                  f_big = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28)
+                  f_sm  = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 20)
+              except Exception:
+                  f_big = f_sm = ImageFont.load_default()
+              draw.text((pad, 18), "GITHUB CLOUD BLENDER CYCLES PREVIEW (FACE + FRONT + BACK)", fill=(255, 210, 90), font=f_big)
+              y = top_h
+              for nm, imgs in rows:
+                  info_p = f"builds/previews/{nm}_info.json"
+                  info = json.load(open(info_p)) if os.path.exists(info_p) else {}
+                  meta = f"{nm}  |  bones={info.get('bones_count', '?')}  verts={info.get('vertices', '?')}"
+                  for ci, (sfx, im) in enumerate(imgs):
+                      x = pad + ci * (cw + pad)
+                      im_r = im.resize((cw, ch), Image.Resampling.LANCZOS)
+                      sheet.paste(im_r, (x, y))
+                      draw.rectangle([x, y + ch, x + cw, y + ch + 40], fill=(22, 32, 48))
+                      lbl = f"{meta} - {sfx}" if ci == 0 else f"{nm} - {sfx}"
+                      draw.text((x + 12, y + ch + 9), lbl, fill=(130, 225, 255), font=f_sm)
+                  y += ch + 44 + pad
+              sheet.save("builds/previews/cloud_comparison_sheet.png", optimize=True)
+              print("Saved cloud_comparison_sheet.png")
+          PY
           ls -lh builds/previews/
 
       - name: Upload Blender Preview Artifact
         uses: actions/upload-artifact@v4
         with:
           name: blender-character-previews
-          path: builds/previews/*.png
+          path: |
+            builds/previews/*.png
+            builds/previews/*.json
           retention-days: 14
