@@ -23,14 +23,14 @@ bpy.ops.import_scene.gltf(filepath=MODEL_PATH)
 scene = bpy.context.scene
 scene.render.engine = "CYCLES"
 scene.cycles.device = "CPU"
-scene.cycles.samples = 48
+scene.cycles.samples = 32
 try:
     scene.cycles.use_denoising = True
 except Exception:
     pass
 scene.render.image_settings.file_format = "PNG"
-scene.render.resolution_x = 640
-scene.render.resolution_y = 800
+scene.render.resolution_x = 560
+scene.render.resolution_y = 700
 vt_items = [i.identifier for i in scene.view_settings.bl_rna.properties["view_transform"].enum_items]
 scene.view_settings.view_transform = "AgX" if "AgX" in vt_items else "Filmic"
 
@@ -70,21 +70,47 @@ cx = 0.5 * (min_v.x + max_v.x)
 cy = 0.5 * (min_v.y + max_v.y)
 z0 = min_v.z
 
-# Auto-detect character facing direction in XY plane using toes vs ankles; fallback -Y
-foot_pts = [v for v in mesh_verts_world if z0 + 0.005 * h <= v.z <= z0 + 0.055 * h]
-shin_pts = [v for v in mesh_verts_world if z0 + 0.12 * h <= v.z <= z0 + 0.25 * h]
+# Auto-detect character facing direction:
+# 1) Best: Armature Eye/Facial bone offset from Head/Neck in world XY (100% immune to pose/hair)
+# 2) Fallback: Foot toes vs ankles in XY, default -Y
 fwd = Vector((0.0, -1.0, 0.0))
-if foot_pts and shin_pts:
-    fm = Vector((sum(v.x for v in foot_pts)/len(foot_pts), sum(v.y for v in foot_pts)/len(foot_pts), 0.0))
-    sm = Vector((sum(v.x for v in shin_pts)/len(shin_pts), sum(v.y for v in shin_pts)/len(shin_pts), 0.0))
-    dxy = fm - sm
-    if dxy.length > 0.015 * h:
-        dxy.normalize()
-        # Snap near cardinal axis if close, else keep exact facing
-        if abs(dxy.y) >= abs(dxy.x):
-            fwd = Vector((0.0, 1.0 if dxy.y > 0 else -1.0, 0.0))
-        else:
-            fwd = Vector((1.0 if dxy.x > 0 else -1.0, 0.0, 0.0))
+arm_obj = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
+eye_found = False
+if arm_obj:
+    Mw = arm_obj.matrix_world
+    head_pt = None
+    eye_pts = []
+    for b in arm_obj.data.bones:
+        bn = b.name.lower()
+        wp = Mw @ b.head_local
+        if ("head" in bn and "share" not in bn and "end" not in bn and "top" not in bn) and head_pt is None:
+            head_pt = wp
+        elif "eye" in bn and "brow" not in bn and "lid" not in bn and "occl" not in bn and "share" not in bn:
+            eye_pts.append(wp)
+    if head_pt is not None and eye_pts:
+        ec = sum(eye_pts, Vector((0, 0, 0))) / len(eye_pts)
+        dxy = Vector((ec.x - head_pt.x, ec.y - head_pt.y, 0.0))
+        if dxy.length > 0.005:
+            dxy.normalize()
+            if abs(dxy.y) >= abs(dxy.x):
+                fwd = Vector((0.0, 1.0 if dxy.y > 0 else -1.0, 0.0))
+            else:
+                fwd = Vector((1.0 if dxy.x > 0 else -1.0, 0.0, 0.0))
+            eye_found = True
+
+if not eye_found:
+    foot_pts = [v for v in mesh_verts_world if z0 + 0.005 * h <= v.z <= z0 + 0.055 * h]
+    shin_pts = [v for v in mesh_verts_world if z0 + 0.12 * h <= v.z <= z0 + 0.25 * h]
+    if foot_pts and shin_pts:
+        fm = Vector((sum(v.x for v in foot_pts)/len(foot_pts), sum(v.y for v in foot_pts)/len(foot_pts), 0.0))
+        sm = Vector((sum(v.x for v in shin_pts)/len(shin_pts), sum(v.y for v in shin_pts)/len(shin_pts), 0.0))
+        dxy = fm - sm
+        if dxy.length > 0.015 * h:
+            dxy.normalize()
+            if abs(dxy.y) >= abs(dxy.x):
+                fwd = Vector((0.0, 1.0 if dxy.y > 0 else -1.0, 0.0))
+            else:
+                fwd = Vector((1.0 if dxy.x > 0 else -1.0, 0.0, 0.0))
 
 right = Vector((-fwd.y, fwd.x, 0.0))
 
