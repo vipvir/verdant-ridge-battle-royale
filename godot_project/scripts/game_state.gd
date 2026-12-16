@@ -11,13 +11,13 @@ var player_level: int = 72
 var gold_coins: int = 842760
 var diamonds: int = 24580
 
-var selected_character: String = "male1"      # male1, male2, fem1, fem2
+var selected_character: String = "hero"
 var equipped_top: String = "original"
 var equipped_pants: String = "original"
 var equipped_shoes: String = "original"
-var equipped_head: String = "none"            # none, shadow_mask, geisha_mask, oni_mask, tactical_helm, halo_helm, sunglasses, spiky_hair
-var equipped_back: String = "cyber_wings"     # none, cyber_wings, backpack
-var equipped_jacket_3d: String = "none"       # none, puffer_jacket, hoodie_3d
+var equipped_head: String = "none"
+var equipped_back: String = "none"
+var equipped_jacket_3d: String = "none"
 var equipped_gun: String = "akm"
 var equipped_gun_skin: String = "dragon_flame" # classic, dragon_flame, cyber_volt, pharaoh_gold, neon_violet
 var equipped_vehicle: String = "skyline_gtr"  # ff_pickup, skyline_gtr, supra_a80, humvee_jeep, moto_bike
@@ -25,10 +25,7 @@ var equipped_vehicle_skin: String = "cyber_cyan"
 var equipped_pet: String = "cyber_wolf"
 
 const CHARACTERS := {
-	"male1": {"name": "Manuel", "tag": "MALE 1 - STREET",   "glb": "res://assets/characters/male1.glb", "gender": "M"},
-	"male2": {"name": "Nathan", "tag": "MALE 2 - CASUAL",   "glb": "res://assets/characters/male2.glb", "gender": "M"},
-	"fem1":  {"name": "Alina",  "tag": "FEMALE 1 - STRIKER","glb": "res://assets/characters/fem1.glb",  "gender": "F"},
-	"fem2":  {"name": "Aria",   "tag": "FEMALE 2 - ASSAULT","glb": "res://assets/characters/fem2.glb",  "gender": "F"},
+	"hero": {"name": "Zelina", "tag": "BASE CHARACTER (NAKED)", "glb": "res://assets/characters/hero_naked.glb", "gender": "F"},
 }
 
 const FASHION_STYLES := [
@@ -228,7 +225,13 @@ func load_loadout() -> void:
 	equipped_vehicle = str(cfg.get_value("loadout", "vehicle", equipped_vehicle))
 	equipped_vehicle_skin = str(cfg.get_value("loadout", "vehicle_skin", equipped_vehicle_skin))
 	equipped_pet = str(cfg.get_value("loadout", "pet", equipped_pet))
-	if not (selected_character in CHARACTERS): selected_character = "male1"
+	if not (selected_character in CHARACTERS): selected_character = "hero"
+	equipped_top = "original"
+	equipped_pants = "original"
+	equipped_shoes = "original"
+	equipped_head = "none"
+	equipped_back = "none"
+	equipped_jacket_3d = "none"
 	if not (equipped_gun in WEAPONS): equipped_gun = "akm"
 	if not (equipped_gun_skin in WEAPON_SKINS): equipped_gun_skin = "dragon_flame"
 	if not (equipped_vehicle in VEHICLES): equipped_vehicle = "skyline_gtr"

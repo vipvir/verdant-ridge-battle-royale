@@ -217,7 +217,7 @@ func _rebuild_3d_hero_and_pet() -> void:
 		_vehicle_node.queue_free()
 		_vehicle_node = null
 
-	var cspec: Dictionary = _gs().CHARACTERS.get(_gs().selected_character, _gs().CHARACTERS["male1"])
+	var cspec: Dictionary = _gs().CHARACTERS.get(_gs().selected_character, _gs().CHARACTERS["hero"])
 	var packed := load(cspec["glb"]) as PackedScene
 	if packed:
 		_hero_model = packed.instantiate() as Node3D
@@ -316,7 +316,7 @@ func _play_appropriate_anim() -> void:
 	elif _anim_player.has_animation("unarmed_idle"):
 		_anim_player.play("unarmed_idle", 0.15)
 	if is_instance_valid(_weapon_socket):
-		var hide_gun := _hero_anim_override.begins_with("emote_") or _hero_anim_override.begins_with("unarmed_") or _hero_anim_override == "medkit_heal"
+		var hide_gun := _hero_anim_override.begins_with("emote_") or _hero_anim_override.begins_with("unarmed_") or _hero_anim_override == "medkit_heal" or _hero_anim_override == "drink_heal"
 		_weapon_socket.visible = (not hide_gun) and ((_mode == "lobby") or (_vault_tab == "guns") or (_hero_anim_override != ""))
 
 
@@ -754,11 +754,11 @@ func _refresh_vault_grid() -> void:
 				_refresh_vault_grid()
 				_show_toast("EQUIPPED: %s" % item["name"])))
 	elif _vault_tab == "chars":
-		for cid in ["male1", "male2", "fem1", "fem2"]:
+		for cid in _gs().CHARACTERS.keys():
 			var cs: Dictionary = _gs().CHARACTERS[cid]
 			var eq: bool = (_gs().selected_character == cid)
-			var c_col := Color(0.95, 0.75, 0.25) if cs["gender"] == "M" else Color(0.95, 0.45, 0.75)
-			_grid_container.add_child(_build_thumb_card(cs["name"], cs["tag"], "res://assets/ui/cards/char_%s.png" % cid, c_col, eq, func():
+			var c_col := Color(0.95, 0.45, 0.75)
+			_grid_container.add_child(_build_thumb_card(cs["name"], cs["tag"], "", c_col, eq, func():
 				_gs().set_slot("character", cid)
 				_rebuild_3d_hero_and_pet()
 				_refresh_vault_grid()
@@ -844,6 +844,7 @@ func _refresh_vault_grid() -> void:
 			["katana_slash_pro", "Katana Slash", "MELEE ARC"],
 			["lobby_rifle_pro",  "Lobby Ready",  "HERO HOLD"],
 			["medkit_heal",      "Medkit Heal",  "ACTION"],
+			["drink_heal",       "Energy Drink", "SIP HEAL"],
 		]:
 			var eq: bool = (_hero_anim_override == a[0])
 			_grid_container.add_child(_build_text_card(a[1], a[2], Color(0.35, 0.88, 1.0), eq, func():

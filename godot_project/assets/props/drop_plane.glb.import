@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://d01pbkljn535y"
-path="res://.godot/imported/fem1.glb-949ebd8cb7a7eab411c0902d94658fdd.scn"
+uid="uid://quu1o4sehfq1"
+path="res://.godot/imported/drop_plane.glb-c6b45f1943ae53d623db8fcdcfc9c8b2.scn"
 
 [deps]
 
-source_file="res://assets/characters/fem1.glb"
-dest_files=["res://.godot/imported/fem1.glb-949ebd8cb7a7eab411c0902d94658fdd.scn"]
+source_file="res://assets/props/drop_plane.glb"
+dest_files=["res://.godot/imported/drop_plane.glb-c6b45f1943ae53d623db8fcdcfc9c8b2.scn"]
 
 [params]
 

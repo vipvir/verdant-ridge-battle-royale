@@ -103,36 +103,9 @@ static func make_evo_material(base_tex: Texture2D, style_dict: Dictionary, is_pa
 	return sm
 
 
-static func apply_outfit_shaders(char_inst: Node3D, gs: Node) -> void:
-	if not char_inst or not gs:
-		return
-	var meshes: Array[MeshInstance3D] = []
-	_collect_meshes(char_inst, meshes)
-	var st_top: Dictionary = gs.get_style_dict(gs.equipped_top)
-	var st_pants: Dictionary = gs.get_style_dict(gs.equipped_pants)
-	var st_shoes: Dictionary = gs.get_style_dict(gs.equipped_shoes)
-
-	for mi in meshes:
-		if not mi.mesh:
-			continue
-		var mname: String = mi.name.to_lower()
-		for sidx in range(mi.mesh.get_surface_count()):
-			var surf_mat: Material = mi.get_active_material(sidx)
-			var sname: String = mi.mesh.surface_get_name(sidx).to_lower()
-			var mat_name: String = surf_mat.resource_name.to_lower() if surf_mat else ""
-			var key: String = mname + " " + sname + " " + mat_name
-			var tex: Texture2D = _extract_base_tex(surf_mat)
-
-			if ("outfit_top" in key or "top" in sname) and float(st_top.get("glow_str", 0.0)) > 0.01:
-				mi.set_surface_override_material(sidx, make_evo_material(tex, st_top, false, 1.0))
-			elif ("outfit_bottom" in key or "bottom" in key or "pants" in key) and float(st_pants.get("glow_str", 0.0)) > 0.01:
-				var pstyle: Dictionary = st_pants.duplicate()
-				pstyle["dark"] = Color(0.08, 0.09, 0.11)
-				mi.set_surface_override_material(sidx, make_evo_material(tex, pstyle, true, 0.0))
-			elif ("outfit_footwear" in key or "footwear" in key or "shoes" in key) and float(st_shoes.get("glow_str", 0.0)) > 0.01:
-				mi.set_surface_override_material(sidx, make_evo_material(tex, st_shoes, false, 1.0))
-			elif "hair" in key and gs.equipped_head in ["tactical_helm", "halo_helm", "spiky_hair"]:
-				mi.visible = false
+static func apply_outfit_shaders(_char_inst: Node3D, _gs: Node) -> void:
+	# All character outfits deleted: pure unclothed base character only.
+	return
 
 
 static func create_particle_vfx(vfx_style: String, radius: float = 0.25, span_y: float = 0.55) -> CPUParticles3D:
@@ -167,14 +140,8 @@ static func create_particle_vfx(vfx_style: String, radius: float = 0.25, span_y:
 	return p
 
 
-static func attach_vfx_aura(parent: Node3D, vfx_style: String) -> void:
-	if not parent or vfx_style == "none" or vfx_style == "":
-		return
-	var parts := create_particle_vfx(vfx_style, 0.36, 1.25)
-	if parts:
-		parts.name = "CharVFXAura"
-		parts.position = Vector3(0.0, 0.95, 0.0)
-		parent.add_child(parts)
+static func attach_vfx_aura(_parent: Node3D, _vfx_style: String) -> void:
+	return
 
 
 static func build_shadow_mask_mesh() -> MeshInstance3D:
@@ -253,63 +220,16 @@ static func _attach_calibrated_bone_glb(skel: Skeleton3D, bone_ids: Dictionary, 
 	return attach
 
 
-static func attach_headgear(skel: Skeleton3D, bone_ids: Dictionary, head_id: String, gs: Node = null) -> Node3D:
-	if not skel or not ("head" in bone_ids) or head_id == "none" or head_id == "":
-		return null
-	if head_id == "shadow_mask":
-		var attach := BoneAttachment3D.new()
-		attach.name = "HeadgearAttach"
-		attach.bone_name = skel.get_bone_name(bone_ids["head"])
-		skel.add_child(attach)
-		var holder := Node3D.new()
-		attach.add_child(holder)
-		holder.add_child(build_shadow_mask_mesh())
-		var calibrate := func():
-			if is_instance_valid(attach) and is_instance_valid(holder):
-				var wsc := attach.global_transform.basis.x.length()
-				if wsc > 0.0001: holder.scale = Vector3.ONE / wsc
-		calibrate.call_deferred()
-		return attach
-	if head_id == "halo_helm":
-		var attach := BoneAttachment3D.new()
-		attach.name = "HeadgearAttach"
-		attach.bone_name = skel.get_bone_name(bone_ids["head"])
-		skel.add_child(attach)
-		var holder := Node3D.new()
-		attach.add_child(holder)
-		var packed := load("res://assets/props/cyber_helm.glb") as PackedScene
-		if packed:
-			var helm := packed.instantiate() as Node3D
-			helm.rotation.y = PI * 0.5
-			helm.position = Vector3(0.0, -1.53, 0.01)
-			helm.scale = Vector3.ONE * 0.88
-			holder.add_child(helm)
-		var calibrate := func():
-			if is_instance_valid(attach) and is_instance_valid(holder):
-				var wsc := attach.global_transform.basis.x.length()
-				if wsc > 0.0001: holder.scale = Vector3.ONE / wsc
-		calibrate.call_deferred()
-		return attach
-	if gs and (head_id in gs.HEAD_ITEMS):
-		var glb_p: String = gs.HEAD_ITEMS[head_id].get("glb", "")
-		return _attach_calibrated_bone_glb(skel, bone_ids, "head", "HeadgearAttach", glb_p)
+static func attach_headgear(_skel: Skeleton3D, _bone_ids: Dictionary, _head_id: String, _gs: Node = null) -> Node3D:
 	return null
 
 
-static func attach_backgear(skel: Skeleton3D, bone_ids: Dictionary, back_id: String, gs: Node) -> Node3D:
-	if not skel or not gs or not (back_id in gs.BACK_ITEMS) or back_id == "none":
-		return null
-	var glb_p: String = gs.BACK_ITEMS[back_id].get("glb", "")
-	var style: Dictionary = gs.get_style_dict(gs.equipped_top) if back_id == "cyber_wings" else {}
-	return _attach_calibrated_bone_glb(skel, bone_ids, "spine2", "BackgearAttach", glb_p, style)
+static func attach_backgear(_skel: Skeleton3D, _bone_ids: Dictionary, _back_id: String, _gs: Node) -> Node3D:
+	return null
 
 
-static func attach_jacket_3d(skel: Skeleton3D, bone_ids: Dictionary, jacket_id: String, gs: Node) -> Node3D:
-	if not skel or not gs or not (jacket_id in gs.JACKET_ITEMS) or jacket_id == "none":
-		return null
-	var glb_p: String = gs.JACKET_ITEMS[jacket_id].get("glb", "")
-	var style: Dictionary = gs.get_style_dict(gs.equipped_top)
-	return _attach_calibrated_bone_glb(skel, bone_ids, "spine2", "Jacket3DAttach", glb_p, style)
+static func attach_jacket_3d(_skel: Skeleton3D, _bone_ids: Dictionary, _jacket_id: String, _gs: Node) -> Node3D:
+	return null
 
 
 static func tint_weapon_node(node: Node3D, accent: Color, glow: Color, strength: float = 1.20) -> void:
@@ -332,8 +252,29 @@ static func tint_weapon_node(node: Node3D, accent: Color, glow: Color, strength:
 			mi.set_surface_override_material(sidx, sm)
 
 
+const WEAPON_GRIP_SPECS := {
+	"rifle":   {"rot": Vector3(0.0, 0.0, -3.0),     "pivot": Vector3(-0.004, -0.013, 0.008),  "offset": Vector3(-0.005, 0.072, 0.024), "sc": 1.0},
+	"pistol":  {"rot": Vector3(0.0, 0.0, 0.0),      "pivot": Vector3(-0.015, -0.011, -0.003), "offset": Vector3(0.002, 0.072, 0.024),  "sc": 0.90},
+	"katana":  {"rot": Vector3(0.0, 180.0, -68.0),  "pivot": Vector3(0.0, -0.052, 0.0),       "offset": Vector3(-0.004, 0.072, 0.024), "sc": 1.0},
+	"pan":     {"rot": Vector3(0.0, 55.6, 0.0),     "pivot": Vector3(-0.015, -0.015, -0.140), "offset": Vector3(-0.004, 0.072, 0.024), "sc": 0.86},
+	"medkit":  {"rot": Vector3(-90.0, 0.0, 0.0),    "pivot": Vector3(-0.055, 0.128, 0.0),     "offset": Vector3(-0.004, 0.072, 0.024), "sc": 0.78},
+	"grenade": {"rot": Vector3(0.0, 0.0, 0.0),      "pivot": Vector3.ZERO,                    "offset": Vector3(-0.004, 0.074, 0.040), "sc": 0.68},
+	"drink":   {"rot": Vector3(0.0, 0.0, 0.0),      "pivot": Vector3(-0.018, 0.0, 0.0),       "offset": Vector3(-0.004, 0.074, 0.042), "sc": 0.92},
+}
+
+
+static func get_grip_transform(grip_key: String) -> Transform3D:
+	var sp: Dictionary = WEAPON_GRIP_SPECS.get(grip_key, WEAPON_GRIP_SPECS["rifle"])
+	var r: Vector3 = sp["rot"]
+	var b := Basis(Vector3.RIGHT, deg_to_rad(r.x)) * Basis(Vector3.BACK, deg_to_rad(r.z)) * Basis(Vector3.UP, deg_to_rad(r.y))
+	var sc: float = float(sp["sc"])
+	var piv: Vector3 = sp["pivot"]
+	var off: Vector3 = sp["offset"]
+	return Transform3D(b.scaled(Vector3.ONE * sc), off - b * (piv * sc))
+
+
 static func build_equipped_weapon_visual(gun_id: String, gs: Node) -> Node3D:
-	## ONE SINGLE CANONICAL WEAPON SOCKET: ALL 12 weapons mount at Basis.IDENTITY!
+	## ONE SINGLE CANONICAL WEAPON SOCKET calibrated per weapon palm grip!
 	var spec: Dictionary = gs.WEAPONS.get(gun_id, gs.WEAPONS["akm"])
 	var skin: Dictionary = gs.WEAPON_SKINS.get(gs.equipped_gun_skin, gs.WEAPON_SKINS["dragon_flame"])
 	var root := Node3D.new()
@@ -342,7 +283,8 @@ static func build_equipped_weapon_visual(gun_id: String, gs: Node) -> Node3D:
 	if not packed:
 		return root
 	var inst := packed.instantiate() as Node3D
-	inst.transform = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.04, 0.0))
+	var grip_k := str(spec.get("anim", "rifle"))
+	inst.transform = get_grip_transform(grip_k)
 	if float(skin.get("str", 0.0)) > 0.01:
 		tint_weapon_node(inst, skin["accent"], skin["glow"], float(skin["str"]))
 		var vfx_p := create_particle_vfx(skin["vfx"], 0.06, 0.35)

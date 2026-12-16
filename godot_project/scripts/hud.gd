@@ -378,10 +378,11 @@ func _build_ui() -> void:
 	left_fire.position = Vector2(10, 42)
 	_left_combat_group.add_child(left_fire)
 
-	_sprint_btn = _make_btn("RUN", Vector2(64, 36), Color(0.12, 0.16, 0.22, 0.82), Color(0.45, 0.72, 0.95), func():
-		if _player: _player.touch_sprint = not _player.touch_sprint
-	, 12, 10)
-	_sprint_btn.position = Vector2(82, 34)
+	_sprint_btn = _make_btn("RUN", Vector2(72, 40), Color(0.12, 0.16, 0.22, 0.85), Color(0.45, 0.72, 0.95), func(): pass, 13, 12)
+	_sprint_btn.button_down.connect(func():
+		if _player: _player.toggle_sprint()
+	)
+	_sprint_btn.position = Vector2(82, 32)
 	_left_combat_group.add_child(_sprint_btn)
 
 	_grenade_btn = _make_btn("FRAG (G)\nx3", Vector2(72, 46), Color(0.14, 0.24, 0.14, 0.86), Color(0.45, 0.85, 0.38), func():
@@ -617,6 +618,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_joy_ring.position = Vector2(82.0, vp_size.y - 238.0)
 				_joy_knob.position = Vector2(_joy_radius - 26, _joy_radius - 26)
 				if _player:
+					if _player.touch_sprint_lock:
+						_player.auto_sprint = true
 					_player.touch_move_vec = Vector2.ZERO
 					_player.touch_sprint_lock = false
 			elif event.index == _look_touch_id:
@@ -634,7 +637,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _update_joystick(touch_pos: Vector2) -> void:
 	var delta_v := touch_pos - _joy_center
-	var sprint_locked := delta_v.y < -_joy_radius * 1.12 and absf(delta_v.x) < _joy_radius * 0.85
+	var sprint_locked := delta_v.y < -_joy_radius * 0.90 and absf(delta_v.x) < _joy_radius * 0.90
 	var clamped := delta_v
 	if clamped.length() > _joy_radius:
 		clamped = clamped.normalized() * _joy_radius
@@ -642,6 +645,8 @@ func _update_joystick(touch_pos: Vector2) -> void:
 	if _player:
 		_player.touch_move_vec = clamped / _joy_radius
 		_player.touch_sprint_lock = sprint_locked
+		if delta_v.y > _joy_radius * 0.35:
+			_player.auto_sprint = false
 
 
 func _set_btn_active(btn: Button, active: bool, active_col: Color, idle_col: Color, radius: int = 10) -> void:
@@ -666,6 +671,13 @@ func _process(delta: float) -> void:
 	if cam and _compass_label:
 		_compass_label.text = _heading_text(-cam.global_transform.basis.z)
 
+	if _crosshair and _crosshair.visible:
+		var has_tgt := bool(_player.get("enemy_in_crosshair"))
+		var ch_col := Color(1.0, 0.20, 0.18, 0.96) if has_tgt else Color(1.0, 0.95, 0.45, 0.90)
+		for child in _crosshair.get_children():
+			if child is ColorRect:
+				(child as ColorRect).color = ch_col
+		_crosshair.scale = Vector2.ONE * (0.68 if _player.is_ads else 1.0)
 	if _hitmarker:
 		_hitmarker.visible = float(_player.get("hitmarker_timer")) > 0.0
 	if _dmg_flash:
@@ -812,8 +824,9 @@ func _process(delta: float) -> void:
 	_set_btn_active(_crouch_btn, _player.stance == "crouch", Color(0.35, 0.90, 0.55), Color(0.75, 0.82, 0.90), 999)
 	_set_btn_active(_prone_btn, _player.stance == "prone", Color(0.35, 0.90, 0.55), Color(0.75, 0.82, 0.90), 999)
 	_set_btn_active(_scope_btn, _player.is_ads, Color(0.28, 0.86, 1.0), Color(0.45, 0.78, 0.95), 999)
-	_set_btn_active(_sprint_btn, _player.touch_sprint or _player.touch_sprint_lock, Color(1.0, 0.68, 0.18), Color(0.45, 0.72, 0.95), 10)
-	_sprint_lock_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.20) if _player.touch_sprint_lock else Color(0.82, 0.86, 0.92))
+	var sprint_on: bool = bool(_player.get("auto_sprint")) or bool(_player.get("touch_sprint")) or bool(_player.get("touch_sprint_lock"))
+	_set_btn_active(_sprint_btn, sprint_on, Color(1.0, 0.68, 0.18), Color(0.45, 0.72, 0.95), 12)
+	_sprint_lock_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.20) if sprint_on else Color(0.82, 0.86, 0.92))
 
 	# Nearby Loot Pickup Prompt
 	var loot = null if _player.is_driving else _player.get_nearest_loot()

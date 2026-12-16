@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cay6w1yrjwebf"
-path="res://.godot/imported/bunny_bundle_3.png-0302d8bec37c5f731671e4bedb837ed1.ctex"
+uid="uid://cngjjuvgek33v"
+path="res://.godot/imported/prop_lootbox_1.png-eec710d5ba10f9f93602ab6fd635e812.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "d8a97798bffbbf7e179d78b432d0cb70"
+"md5": "a590590ac6e20e72a92ec745d97eae61"
 }
 
 [deps]
 
-source_file="res://assets/characters/bunny_bundle_3.png"
-dest_files=["res://.godot/imported/bunny_bundle_3.png-0302d8bec37c5f731671e4bedb837ed1.ctex"]
+source_file="res://assets/props/prop_lootbox_1.png"
+dest_files=["res://.godot/imported/prop_lootbox_1.png-eec710d5ba10f9f93602ab6fd635e812.ctex"]
 
 [params]
 

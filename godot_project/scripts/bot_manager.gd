@@ -105,40 +105,56 @@ func _spawn_bot(kind: String, pos_xz: Vector2, patrol_r: float) -> void:
 
 
 func _on_bot_died(bot: Node3D) -> void:
-	# Drop a small glowing Medkit/Supply crate where bot fell
+	# Drop real 3D Battle Royale Loot Box where bot fell — NO infinite respawn!
 	var drop_pos := bot.global_position
+	var bname := str(bot.get("bot_name"))
 	var world_map := get_parent().get_node_or_null("WorldMap")
 	if world_map and is_instance_valid(world_map):
-		_spawn_drop_crate(world_map, drop_pos)
-
-	var kind := str(bot.get("bot_kind"))
-	var home := bot.get("home_pos") as Vector3
-	var pr := float(bot.get("patrol_radius"))
-	get_tree().create_timer(14.0).timeout.connect(func():
-		if is_inside_tree():
-			_spawn_bot(kind, Vector2(home.x, home.z), pr)
-	)
+		_spawn_drop_crate(world_map, drop_pos, bname)
+	var alive := get_alive_bots()
+	if alive.is_empty() and _player and _player.has_method("_show_toast"):
+		_player.call("_show_toast", "BOOYAH! ALL ENEMIES ELIMINATED!", 5.0)
 
 
-func _spawn_drop_crate(world_map: Node, pos: Vector3) -> void:
+func _spawn_drop_crate(world_map: Node, pos: Vector3, bot_name: String = "Enemy") -> void:
 	var crate := Node3D.new()
-	crate.add_to_group("loot_pickups")
+	crate.add_to_group("br_loot")
 	var sy := TerrainData.get_height(pos.x, pos.z)
-	crate.position = Vector3(pos.x, maxf(pos.y, sy) + 0.18, pos.z)
-	crate.set_meta("loot_type", "ammo")
-	crate.set_meta("loot_label", "Bot Supply (+12 Ammo)")
+	crate.position = Vector3(pos.x, maxf(pos.y, sy) + 0.04, pos.z)
+	crate.set_meta("loot_type", "supply_box")
+	crate.set_meta("loot_amount", 1)
+	crate.set_meta("loot_label", "%s Loot Box" % bot_name)
 
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.45, 0.28, 0.45)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.95, 0.72, 0.18)
-	mat.emission_enabled = true
-	mat.emission = Color(0.95, 0.65, 0.12)
-	mat.emission_energy_multiplier = 0.75
-	mi.mesh = bm
-	mi.material_override = mat
-	crate.add_child(mi)
+	# Glowing ground ring so killed-bot loot crate is easy to spot
+	var ring_mi := MeshInstance3D.new()
+	var ring_m := CylinderMesh.new()
+	ring_m.top_radius = 0.62
+	ring_m.bottom_radius = 0.68
+	ring_m.height = 0.04
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.albedo_color = Color(1.0, 0.78, 0.18, 0.62)
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_mi.mesh = ring_m
+	ring_mi.material_override = ring_mat
+	ring_mi.position.y = 0.02
+	crate.add_child(ring_mi)
+
+	var box_ps := load("res://assets/props/prop_lootbox.glb") as PackedScene
+	if box_ps:
+		var inst := box_ps.instantiate() as Node3D
+		inst.scale = Vector3.ONE * 1.05
+		crate.add_child(inst)
+	else:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.60, 0.34, 0.42)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.55, 0.36, 0.20)
+		mi.mesh = bm
+		mi.material_override = mat
+		mi.position.y = 0.17
+		crate.add_child(mi)
 	world_map.add_child(crate)
 
 

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dvgs4ndafbepq"
-path="res://.godot/imported/free_fire_character.glb-d174367bb20f7f5c4de6e2ac6fe924f3.scn"
+uid="uid://cjmn4b1sd7xie"
+path="res://.godot/imported/parachute.glb-04dca9cffd063479ca979f24a8342994.scn"
 
 [deps]
 
-source_file="res://assets/free_fire_character.glb"
-dest_files=["res://.godot/imported/free_fire_character.glb-d174367bb20f7f5c4de6e2ac6fe924f3.scn"]
+source_file="res://assets/props/parachute.glb"
+dest_files=["res://.godot/imported/parachute.glb-04dca9cffd063479ca979f24a8342994.scn"]
 
 [params]
 

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bujrm0c6qbb4v"
-path="res://.godot/imported/bunny_bundle_4.png-939a9af4a7b9bff3df9d21978f2c6532.ctex"
+uid="uid://c2anib8xyqb78"
+path="res://.godot/imported/parachute_0.png-d9b497713af855795195aac6765ef038.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "11dac922c3e6beebb1110cb581b810f6"
+"md5": "55d9fc9e6763201575756708bcbb055e"
 }
 
 [deps]
 
-source_file="res://assets/characters/bunny_bundle_4.png"
-dest_files=["res://.godot/imported/bunny_bundle_4.png-939a9af4a7b9bff3df9d21978f2c6532.ctex"]
+source_file="res://assets/props/parachute_0.png"
+dest_files=["res://.godot/imported/parachute_0.png-d9b497713af855795195aac6765ef038.ctex"]
 
 [params]
 

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bpwaqpd5ce7xo"
-path="res://.godot/imported/fem2.glb-4f4b01b1184b012b62c3d48872fec94d.scn"
+uid="uid://cjxdpjopesr3t"
+path="res://.godot/imported/hero_naked.glb-d2ad6808bb3651db1b81f287129f3576.scn"
 
 [deps]
 
-source_file="res://assets/characters/fem2.glb"
-dest_files=["res://.godot/imported/fem2.glb-4f4b01b1184b012b62c3d48872fec94d.scn"]
+source_file="res://assets/characters/hero_naked.glb"
+dest_files=["res://.godot/imported/hero_naked.glb-d2ad6808bb3651db1b81f287129f3576.scn"]
 
 [params]
 

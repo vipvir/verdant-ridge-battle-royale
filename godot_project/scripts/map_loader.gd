@@ -326,6 +326,8 @@ func _spawn_loot_pickups() -> void:
 	var drk_ps := load("res://assets/props/prop_drink.glb") as PackedScene
 	var grn_ps := load("res://assets/props/prop_grenade.glb") as PackedScene
 	var m4_ps := load("res://assets/props/prop_m4_rifle.glb") as PackedScene
+	var kat_ps := load("res://assets/props/katana.glb") as PackedScene
+	var box_ps := load("res://assets/props/prop_lootbox.glb") as PackedScene
 	var pst_ps := load("res://assets/free_fire_pistol.glb") as PackedScene
 
 	for i in range(specs.size()):
@@ -381,6 +383,15 @@ func _spawn_loot_pickups() -> void:
 			loaded_inst.scale = Vector3.ONE * 1.15
 			loaded_inst.position.y = 0.22
 			loaded_inst.rotation_degrees = Vector3(12.0, 0.0, 8.0)
+		elif ltype == "katana" and kat_ps:
+			loaded_inst = kat_ps.instantiate() as Node3D
+			loaded_inst.scale = Vector3.ONE * 1.05
+			loaded_inst.position.y = 0.24
+			loaded_inst.rotation_degrees = Vector3(0.0, 0.0, 72.0)
+		elif ltype == "ammo" and box_ps:
+			loaded_inst = box_ps.instantiate() as Node3D
+			loaded_inst.scale = Vector3.ONE * 0.90
+			loaded_inst.position.y = -0.10
 		elif ltype == "ammo" and pst_ps:
 			loaded_inst = pst_ps.instantiate() as Node3D
 			loaded_inst.scale = Vector3.ONE * 0.42

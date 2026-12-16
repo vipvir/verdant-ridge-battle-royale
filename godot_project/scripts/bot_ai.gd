@@ -6,20 +6,20 @@ extends CharacterBody3D
 
 const BOT_PROFILES := {
 	"bunny": {
-		"name": "Manuel Raider",
+		"name": "Zelina Raider",
 		"category": "character",
-		"glb": "res://assets/characters/male1.glb",
+		"glb": "res://assets/characters/hero_naked.glb",
 		"scale": 1.11,
 		"y_off": 0.0,
 		"yaw_off": PI,
-		"idle": "pistol_idle",
+		"idle": "pistol_aim_pro",
 		"walk": "pistol_walk",
 		"run": "pistol_run",
-		"attack": "pistol_idle",
+		"attack": "pistol_aim_pro",
 		"die": "death_back",
 		"hp": 110.0,
-		"walk_spd": 2.6,
-		"run_spd": 5.0,
+		"walk_spd": 3.1,
+		"run_spd": 6.2,
 		"aggro_range": 48.0,
 		"attack_range": 26.0,
 		"ranged": true,
@@ -43,8 +43,8 @@ const BOT_PROFILES := {
 		"attack": "SMGpose2",
 		"die": "",
 		"hp": 125.0,
-		"walk_spd": 2.7,
-		"run_spd": 5.1,
+		"walk_spd": 3.2,
+		"run_spd": 6.3,
 		"aggro_range": 52.0,
 		"attack_range": 30.0,
 		"ranged": true,
@@ -56,20 +56,20 @@ const BOT_PROFILES := {
 		"hold_pistol": false,
 	},
 	"scifi": {
-		"name": "Nathan Striker",
+		"name": "Zelina Striker",
 		"category": "character",
-		"glb": "res://assets/characters/male2.glb",
+		"glb": "res://assets/characters/hero_naked.glb",
 		"scale": 1.10,
 		"y_off": 0.0,
 		"yaw_off": PI,
-		"idle": "pistol_idle",
+		"idle": "pistol_aim_pro",
 		"walk": "pistol_walk",
 		"run": "pistol_run",
-		"attack": "pistol_idle",
+		"attack": "pistol_aim_pro",
 		"die": "death_back",
 		"hp": 120.0,
-		"walk_spd": 2.7,
-		"run_spd": 5.2,
+		"walk_spd": 3.2,
+		"run_spd": 6.4,
 		"aggro_range": 50.0,
 		"attack_range": 28.0,
 		"ranged": true,
@@ -81,20 +81,20 @@ const BOT_PROFILES := {
 		"hold_pistol": true,
 	},
 	"cyber": {
-		"name": "Alina Hunter",
+		"name": "Zelina Hunter",
 		"category": "character",
-		"glb": "res://assets/characters/fem1.glb",
+		"glb": "res://assets/characters/hero_naked.glb",
 		"scale": 1.13,
 		"y_off": 0.0,
 		"yaw_off": PI,
-		"idle": "pistol_idle",
+		"idle": "pistol_aim_pro",
 		"walk": "pistol_walk",
 		"run": "pistol_run",
-		"attack": "pistol_idle",
+		"attack": "pistol_aim_pro",
 		"die": "death_back",
 		"hp": 105.0,
-		"walk_spd": 2.8,
-		"run_spd": 5.3,
+		"walk_spd": 3.2,
+		"run_spd": 6.4,
 		"aggro_range": 48.0,
 		"attack_range": 26.0,
 		"ranged": true,
@@ -193,8 +193,8 @@ const BOT_PROFILES := {
 		"attack": "pistol_idle",
 		"die": "",
 		"hp": 115.0,
-		"walk_spd": 2.6,
-		"run_spd": 5.0,
+		"walk_spd": 3.1,
+		"run_spd": 6.2,
 		"aggro_range": 52.0,
 		"attack_range": 29.0,
 		"ranged": true,
@@ -357,7 +357,7 @@ func _find_skeleton(node: Node) -> Skeleton3D:
 
 func _attach_pistol_visual(inst: Node3D) -> void:
 	var skel := _find_skeleton(inst)
-	var pistol_scene := load("res://assets/free_fire_pistol.glb") as PackedScene
+	var pistol_scene := load("res://assets/props/deagle.glb") as PackedScene
 	if not skel or not pistol_scene:
 		return
 	var hand_idx := -1
@@ -373,13 +373,17 @@ func _attach_pistol_visual(inst: Node3D) -> void:
 	bone_att.bone_name = skel.get_bone_name(hand_idx)
 	skel.add_child(bone_att)
 
+	var holder := Node3D.new()
+	bone_att.add_child(holder)
 	var p_vis := pistol_scene.instantiate() as Node3D
-	var b_sc := bone_att.global_transform.basis.x.length()
-	var inv_s := 1.0 / b_sc if b_sc > 0.001 else 1.0
-	p_vis.scale = Vector3.ONE * (0.12 * inv_s)
-	p_vis.position = Vector3(0.0, 0.09 * inv_s, 0.03 * inv_s)
-	p_vis.rotation_degrees = Vector3(82.0, 0.0, -90.0)
-	bone_att.add_child(p_vis)
+	p_vis.transform = CharacterAssembler.get_grip_transform("pistol")
+	holder.add_child(p_vis)
+	var calibrate := func():
+		if is_instance_valid(bone_att) and is_instance_valid(holder):
+			var wsc := bone_att.global_transform.basis.x.length()
+			if wsc > 0.0001:
+				holder.scale = Vector3.ONE / wsc
+	calibrate.call_deferred()
 
 
 func _configure_anim_loops(ap: AnimationPlayer) -> void:

@@ -5,17 +5,17 @@ extends CharacterBody3D
 
 const CinematicVFX := preload("res://scripts/cinematic_vfx.gd")
 
-@export var walk_speed: float = 3.6
-@export var sprint_speed: float = 6.2
-@export var crouch_speed: float = 2.2
-@export var prone_speed: float = 1.4
-@export var jump_velocity: float = 6.8
+@export var walk_speed: float = 4.6
+@export var sprint_speed: float = 8.8
+@export var crouch_speed: float = 2.7
+@export var prone_speed: float = 1.7
+@export var jump_velocity: float = 7.0
 @export var fly_speed: float = 38.0
 @export var fly_fast_speed: float = 95.0
 @export var mouse_sensitivity: float = 0.0032
 @export var touch_look_sensitivity: float = 0.0055
 
-var character_glb_path := "res://assets/free_fire_character.glb"
+var character_glb_path := "res://assets/characters/hero_naked.glb"
 var pistol_glb_path := "res://assets/free_fire_pistol.glb"
 
 var is_driving: bool = false
@@ -65,7 +65,11 @@ var _toast_timer: float = 0.0
 var touch_move_vec: Vector2 = Vector2.ZERO
 var touch_sprint: bool = false
 var touch_sprint_lock: bool = false
+var auto_sprint: bool = false
 var touch_fire_held: bool = false
+var enemy_in_crosshair: bool = false
+var _aim_assist_bot: Node3D = null
+var _aim_assist_point: Vector3 = Vector3.ZERO
 
 const DROP_PLANE_PATH := "res://assets/props/drop_plane.glb"
 const PARACHUTE_PATH := "res://assets/props/parachute.glb"
@@ -98,6 +102,8 @@ var _weapon_socket: Node3D
 var _pistol_visual: Node3D
 var _m4_visual: Node3D
 var _katana_visual: Node3D
+var _medkit_visual: Node3D
+var _drink_visual: Node3D
 var _muzzle_flash: OmniLight3D
 var _muzzle_mesh: MeshInstance3D
 var _cam_pivot: Node3D
@@ -111,7 +117,8 @@ var _bone_ids := {}
 
 func _ready() -> void:
 	TerrainData.ensure_loaded()
-	floor_snap_length = 0.55
+	floor_snap_length = 0.85
+	floor_max_angle = 0.96
 	_col_shape = get_node_or_null("CollisionShape3D") as CollisionShape3D
 	_setup_camera()
 	_setup_character_and_weapons()
@@ -272,11 +279,6 @@ func _setup_character_and_weapons() -> void:
 		_skel = _find_skeleton(_char_inst)
 		if _skel:
 			_cache_mixamo_bones()
-			if gs:
-				CharacterAssembler.attach_headgear(_skel, _bone_ids, gs.equipped_head, gs)
-				CharacterAssembler.attach_backgear(_skel, _bone_ids, gs.equipped_back, gs)
-				CharacterAssembler.attach_jacket_3d(_skel, _bone_ids, gs.equipped_jacket_3d, gs)
-			_attach_tactical_accessories()
 		if gs:
 			var st_top: Dictionary = gs.get_style_dict(gs.equipped_top)
 			CharacterAssembler.attach_vfx_aura(_char_inst, str(st_top.get("vfx", "none")))
@@ -330,6 +332,19 @@ func _setup_character_and_weapons() -> void:
 	# 3. Canonical Melee Weapon (Sci-Fi Katana or Cyberpunk Pan)
 	_katana_visual = _build_canonical_slot_visual(_melee_gun_id, gs)
 	_weapon_socket.add_child(_katana_visual)
+
+	# 4. Calibrated Heal Props (Medkit & Energy Drink Can) in exact RightHand palm grip
+	for pair in [["medkit", "res://assets/props/medkit.glb"], ["drink", "res://assets/props/drink.glb"]]:
+		var ps := load(pair[1]) as PackedScene
+		if ps:
+			var inst := ps.instantiate() as Node3D
+			inst.transform = CharacterAssembler.get_grip_transform(pair[0])
+			inst.visible = false
+			_weapon_socket.add_child(inst)
+			if pair[0] == "medkit":
+				_medkit_visual = inst
+			else:
+				_drink_visual = inst
 
 	# Muzzle effects attached to weapon socket
 	_muzzle_flash = OmniLight3D.new()
@@ -470,6 +485,7 @@ func _setup_animation_loops() -> void:
 		"katana_ready_pro": true,
 		"pan_ready_pro": true,
 		"medkit_heal": true,
+		"drink_heal": true,
 		"emote_salute": true,
 		"emote_booyah": true,
 		"emote_power_flex": true,
@@ -519,30 +535,21 @@ func _cache_mixamo_bones() -> void:
 
 
 func _attach_tactical_accessories() -> void:
-	var gs := get_node_or_null("/root/GameState")
-	if gs and gs.equipped_top != "shadow_rebel" and "spine2" in _bone_ids:
-		pass
-	if "rightupleg" in _bone_ids:
-		var hol_ps := load("res://assets/props/prop_holster.glb") as PackedScene
-		if hol_ps:
-			var att2 := BoneAttachment3D.new()
-			att2.bone_name = _skel.get_bone_name(_bone_ids["rightupleg"])
-			_skel.add_child(att2)
-			var h := hol_ps.instantiate() as Node3D
-			var inv_sc := 1.0 / maxf(0.01, _char_inst.scale.x if _char_inst else 1.0)
-			h.scale = Vector3.ONE * (0.95 * inv_sc)
-			h.position = Vector3(-0.10 * inv_sc, 0.18 * inv_sc, 0.0)
-			h.rotation_degrees = Vector3(0.0, 90.0, 180.0)
-			att2.add_child(h)
+	# Disabled for pure naked character inspection (no thigh holster or vest).
+	return
 
 
 func _sync_weapon_visibility() -> void:
 	if is_instance_valid(_pistol_visual):
-		_pistol_visual.visible = (equipped_weapon == "pistol")
+		_pistol_visual.visible = (heal_action == "") and (equipped_weapon == "pistol")
 	if is_instance_valid(_m4_visual):
-		_m4_visual.visible = (equipped_weapon == "m4")
+		_m4_visual.visible = (heal_action == "") and (equipped_weapon == "m4")
 	if is_instance_valid(_katana_visual):
-		_katana_visual.visible = (equipped_weapon == "katana")
+		_katana_visual.visible = (heal_action == "") and (equipped_weapon == "katana")
+	if is_instance_valid(_medkit_visual):
+		_medkit_visual.visible = (heal_action == "medkit")
+	if is_instance_valid(_drink_visual):
+		_drink_visual.visible = (heal_action == "drink")
 
 
 func _show_toast(msg: String, duration: float = 1.8) -> void:
@@ -575,8 +582,27 @@ func set_stance(new_stance: String) -> void:
 		return
 	stance = new_stance
 	if stance != "stand":
+		touch_sprint = false
 		touch_sprint_lock = false
+		auto_sprint = false
 	_apply_stance_collider(false)
+
+
+func toggle_sprint() -> void:
+	if is_driving or drop_phase != "landed":
+		return
+	var next_on := not (auto_sprint or touch_sprint or touch_sprint_lock)
+	touch_sprint = false
+	touch_sprint_lock = false
+	auto_sprint = next_on
+	if next_on:
+		if stance != "stand":
+			set_stance("stand")
+		is_ads = false
+		_cancel_heal()
+		_show_toast("Sprint ON", 0.8)
+	else:
+		_show_toast("Sprint OFF", 0.8)
 
 
 func toggle_crouch() -> void:
@@ -591,8 +617,11 @@ func toggle_ads() -> void:
 	if is_driving:
 		return
 	is_ads = not is_ads
-	if is_ads and equipped_weapon == "unarmed":
-		equip_weapon("pistol")
+	if is_ads:
+		auto_sprint = false
+		touch_sprint_lock = false
+		if equipped_weapon == "unarmed":
+			equip_weapon("pistol")
 
 
 func equip_weapon(slot: String) -> void:
@@ -634,6 +663,9 @@ func use_medkit() -> void:
 	if hp >= max_hp:
 		_show_toast("HP is already full")
 		return
+	auto_sprint = false
+	touch_sprint = false
+	touch_sprint_lock = false
 	heal_action = "medkit"
 	heal_duration = 2.0
 	heal_timer = 2.0
@@ -648,9 +680,12 @@ func use_drink() -> void:
 	if ep >= max_ep and hp >= max_hp:
 		_show_toast("Energy & HP full")
 		return
+	auto_sprint = false
+	touch_sprint = false
+	touch_sprint_lock = false
 	heal_action = "drink"
-	heal_duration = 1.2
-	heal_timer = 1.2
+	heal_duration = 2.0
+	heal_timer = 2.0
 
 
 func reload_pistol() -> void:
@@ -713,6 +748,11 @@ func pickup_nearest_loot() -> bool:
 		"ammo":
 			ammo_reserve += int(amt * 0.5)
 			m4_reserve += amt
+		"supply_box":
+			medkit_count += 1
+			drink_count += 1
+			ammo_reserve += 10
+			m4_reserve += 18
 		"m4":
 			has_m4 = true
 			m4_reserve += 30
@@ -876,8 +916,9 @@ func deploy_gloo_wall() -> void:
 
 
 func _update_character_animation(wish_dir: Vector3, move_ratio: float, is_sprinting: bool, in_air: bool) -> void:
+	_sync_weapon_visibility()
 	if is_instance_valid(_weapon_socket):
-		var hiding_weapon := (drop_phase != "landed") or (heal_action == "medkit") or (emote_timer > 0.0 and move_ratio < 0.08 and _aim_face_timer <= 0.0)
+		var hiding_weapon := (drop_phase != "landed") or (emote_timer > 0.0 and move_ratio < 0.08 and _aim_face_timer <= 0.0)
 		_weapon_socket.visible = not hiding_weapon
 	if is_instance_valid(_weapon_socket) and is_instance_valid(_pistol_attachment):
 		var inv_w := 1.0 / maxf(_pistol_attachment.global_transform.basis.x.length(), 0.0001)
@@ -899,6 +940,10 @@ func _update_character_animation(wish_dir: Vector3, move_ratio: float, is_sprint
 
 	if heal_action == "medkit" and _anim_player.has_animation("medkit_heal"):
 		_play_anim("medkit_heal", 0.14, 1.0)
+		return
+
+	if heal_action == "drink" and _anim_player.has_animation("drink_heal"):
+		_play_anim("drink_heal", 0.14, 1.0)
 		return
 
 	if emote_timer > 0.0 and move_ratio < 0.08 and _aim_face_timer <= 0.0:
@@ -1163,18 +1208,26 @@ func fire_pistol() -> void:
 		_fire_cooldown = 0.22
 	_recoil_kick = 0.65 if is_rifle else 0.90
 	_muzzle_timer = 0.06
-	_aim_face_timer = 0.55
+	_aim_face_timer = 0.28
 	if is_instance_valid(_model_root):
 		_model_root.rotation.y = _yaw
 	_muzzle_flash.light_energy = 5.5
 	_muzzle_mesh.visible = true
 
 	var space := get_world_3d().direct_space_state
-	var origin := _camera.global_position
-	var dir := -_camera.global_transform.basis.z
+	var cam_dir := -_camera.global_transform.basis.z
+	var start_skip := maxf(0.0, _spring_arm.spring_length - 0.15)
+	var origin := _camera.global_position + cam_dir * start_skip
+	var dir := cam_dir
+	# Soft Free Fire Aim-Assist within tight 3.5-deg cone when enemy is in crosshair
+	if is_instance_valid(_aim_assist_bot) and not bool(_aim_assist_bot.get("is_dead")):
+		dir = (_aim_assist_point - origin).normalized()
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * 280.0)
 	query.exclude = [self]
 	var hit := space.intersect_ray(query)
+	if hit.is_empty() and is_instance_valid(_aim_assist_bot) and not bool(_aim_assist_bot.get("is_dead")):
+		# Direct fallback if ray grazed capsule edge inside aim-assist cone
+		hit = {"position": _aim_assist_point, "collider": _aim_assist_bot}
 
 	var end_pos: Vector3 = hit["position"] if not hit.is_empty() else (origin + dir * 180.0)
 	var hand_height := 1.40 if stance == "stand" else (0.94 if stance == "crouch" else 0.42)
@@ -1391,14 +1444,12 @@ func _physics_process(delta: float) -> void:
 			_finish_landing()
 		return
 
-	# Smooth camera height + prone floor hug + ADS zoom
+	# Smooth camera height + prone floor hug + ADS / Sprint dynamic FOV & shoulder aim
 	if is_instance_valid(_model_root):
 		var target_model_y := -0.04 if stance == "prone" else 0.0
 		_model_root.position.y = lerpf(_model_root.position.y, target_model_y, delta * 12.0)
 	var target_cam_y := 1.58 if stance == "stand" else (1.06 if stance == "crouch" else 0.50)
-	_cam_pivot.position.y = lerpf(_cam_pivot.position.y, target_cam_y, delta * 10.0)
-	_camera.fov = lerpf(_camera.fov, 40.0 if is_ads else 58.0, delta * 12.0)
-	_spring_arm.spring_length = lerpf(_spring_arm.spring_length, 2.15 if is_ads else 3.05, delta * 12.0)
+	_cam_pivot.position.y = lerpf(_cam_pivot.position.y, target_cam_y, delta * 12.0)
 	_cam_pivot.rotation = Vector3(_pitch, _yaw, 0.0)
 
 	var kb_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
@@ -1406,11 +1457,26 @@ func _physics_process(delta: float) -> void:
 	if move_2d.length() > 1.0:
 		move_2d = move_2d.normalized()
 
+	# Pulling joystick back cancels Auto-Sprint immediately (Free Fire / PUBG rule)
+	if move_2d.y > 0.35 or kb_vec.y > 0.35:
+		auto_sprint = false
+
 	var is_aim_combat := is_ads or _aim_face_timer > 0.0 or touch_fire_held
-	var wants_sprint := (Input.is_action_pressed("sprint") or touch_sprint or touch_sprint_lock) and not is_aim_combat
-	if wants_sprint and stance == "crouch" and move_2d.length() > 0.35:
+	if (auto_sprint or touch_sprint_lock) and move_2d.length() < 0.08 and not is_aim_combat and heal_action == "":
+		move_2d = Vector2(0.0, -1.0)
+
+	var joy_fwd_sprint := (-move_2d.y > 0.78 and absf(move_2d.x) < 0.72)
+	var wants_sprint := (Input.is_action_pressed("sprint") or touch_sprint or touch_sprint_lock or auto_sprint or joy_fwd_sprint) and not is_aim_combat and heal_action == ""
+	if wants_sprint and stance != "stand" and move_2d.length() > 0.35:
 		set_stance("stand")
-	var is_sprinting := wants_sprint and stance == "stand" and not is_aim_combat and heal_action == ""
+	var is_sprinting := wants_sprint and stance == "stand" and move_2d.length() > 0.15
+
+	var tgt_fov := 38.0 if is_ads else (66.0 if is_sprinting else 58.0)
+	var tgt_len := 1.85 if is_ads else (3.35 if is_sprinting else 3.05)
+	_camera.fov = lerpf(_camera.fov, tgt_fov, delta * 12.0)
+	_spring_arm.spring_length = lerpf(_spring_arm.spring_length, tgt_len, delta * 12.0)
+	_spring_arm.position.x = lerpf(_spring_arm.position.x, 0.56 if is_ads else 0.44, delta * 12.0)
+	_update_crosshair_aim()
 
 	if is_flying:
 		var cam_basis := _cam_pivot.global_transform.basis
@@ -1463,36 +1529,80 @@ func _physics_process(delta: float) -> void:
 		target_speed = sprint_speed * boost_mult
 
 	var move_ratio := 0.0
-	var turn_rate := 20.0 if is_aim_combat else 11.0
+	var turn_rate := 24.0 if is_aim_combat else 16.0
 	if wish_dir.length() > 0.05:
 		var input_mag := minf(1.0, wish_dir.length())
 		wish_dir = wish_dir.normalized()
 		move_ratio = input_mag
-		velocity.x = lerpf(velocity.x, wish_dir.x * target_speed * input_mag, delta * 10.0)
-		velocity.z = lerpf(velocity.z, wish_dir.z * target_speed * input_mag, delta * 10.0)
+		velocity.x = lerpf(velocity.x, wish_dir.x * target_speed * input_mag, delta * 16.0)
+		velocity.z = lerpf(velocity.z, wish_dir.z * target_speed * input_mag, delta * 16.0)
 		var target_angle := _yaw if is_aim_combat else atan2(-wish_dir.x, -wish_dir.z)
 		_model_root.rotation.y = lerp_angle(_model_root.rotation.y, target_angle, delta * turn_rate)
 	else:
-		velocity.x = lerpf(velocity.x, 0.0, delta * 11.0)
-		velocity.z = lerpf(velocity.z, 0.0, delta * 11.0)
+		velocity.x = lerpf(velocity.x, 0.0, delta * 18.0)
+		velocity.z = lerpf(velocity.z, 0.0, delta * 18.0)
 		if is_aim_combat:
 			_model_root.rotation.y = lerp_angle(_model_root.rotation.y, _yaw, delta * turn_rate)
 
 	move_and_slide()
 
+	if velocity.y <= 0.1:
+		apply_floor_snap()
 	floor_h = TerrainData.get_height(global_position.x, global_position.z)
 	if global_position.y < floor_h:
 		global_position.y = floor_h
 		if velocity.y < 0.0:
 			velocity.y = 0.0
 
-	var in_air_now := (not is_on_floor()) and (global_position.y > floor_h + 0.35)
+	var in_air_now := (not is_on_floor()) and (global_position.y > floor_h + 0.65 or velocity.y > 1.5)
 	_update_character_animation(wish_dir, move_ratio, is_sprinting, in_air_now)
 
 	var cam_pos := _camera.global_position
 	var cam_floor := TerrainData.get_height(cam_pos.x, cam_pos.z) + 0.45
 	if cam_pos.y < cam_floor:
 		_camera.global_position.y = cam_floor
+
+
+func _update_crosshair_aim() -> void:
+	enemy_in_crosshair = false
+	_aim_assist_bot = null
+	if not is_instance_valid(_camera) or not is_instance_valid(_spring_arm):
+		return
+	var cam_dir := -_camera.global_transform.basis.z
+	var start_skip := maxf(0.0, _spring_arm.spring_length - 0.15)
+	var origin := _camera.global_position + cam_dir * start_skip
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + cam_dir * 160.0)
+	q.exclude = [self]
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty():
+		var col = hit.get("collider")
+		if col is Node3D and (col as Node).is_in_group("bots") and not bool(col.get("is_dead")):
+			enemy_in_crosshair = true
+			_aim_assist_bot = col as Node3D
+			_aim_assist_point = hit["position"]
+			return
+	# Soft Free Fire Aim-Assist cone (~3.5 deg)
+	var best_dot := 0.9981 # cos(3.5 deg)
+	for b in get_tree().get_nodes_in_group("bots"):
+		if not (b is Node3D) or bool(b.get("is_dead")) or bool(b.get("is_hibernating")):
+			continue
+		var bn := b as Node3D
+		var aim_p := bn.global_position + Vector3(0.0, 1.15, 0.0)
+		var to_b := aim_p - origin
+		var d := to_b.length()
+		if d < 1.5 or d > 135.0:
+			continue
+		var dt := cam_dir.dot(to_b / d)
+		if dt > best_dot:
+			var qlos := PhysicsRayQueryParameters3D.create(origin, aim_p)
+			qlos.exclude = [self]
+			var hlos := space.intersect_ray(qlos)
+			if hlos.is_empty() or hlos.get("collider") == bn:
+				best_dot = dt
+				enemy_in_crosshair = true
+				_aim_assist_bot = bn
+				_aim_assist_point = aim_p
 
 
 func register_kill(victim_name: String) -> void:
