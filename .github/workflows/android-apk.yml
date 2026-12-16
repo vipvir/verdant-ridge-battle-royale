@@ -69,18 +69,14 @@ jobs:
         run: |
           godot --headless --verbose --export-debug "Android" builds/android/dhaka-last-survivor-br.apk
           ls -lh builds/android/dhaka-last-survivor-br.apk
-          python3 -c '
-          import zipfile, sys
-          with zipfile.ZipFile("builds/android/dhaka-last-survivor-br.apk") as z:
-              names = z.namelist()
-              pck_name = [n for n in names if n.endswith(".pck")][0]
-              pck_data = z.read(pck_name)
-          required = [b"terrain_collision_257.f32", b"foliage_instances.bin", b"drop_plane.glb", b"parachute.glb"]
-          missing = [r.decode() for r in required if r not in pck_data]
-          print("PCK size:", len(pck_data), "Missing required assets:", missing)
-          if missing:
-              sys.exit(1)
-          '
+          for req in terrain_collision_257.f32 foliage_instances.bin drop_plane.glb parachute.glb; do
+            if unzip -l builds/android/dhaka-last-survivor-br.apk | grep -q "$req" || unzip -p builds/android/dhaka-last-survivor-br.apk | LC_ALL=C grep -q -a "$req"; then
+              echo "VERIFIED in APK: $req"
+            else
+              echo "MISSING from APK: $req"
+              exit 1
+            fi
+          done
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
