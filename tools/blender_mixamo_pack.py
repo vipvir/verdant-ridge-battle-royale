@@ -24,7 +24,12 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 # Import the first FBX to establish the base Mixamo X-Bot armature
 first_fbx = fbx_files[0]
 first_name = os.path.splitext(os.path.basename(first_fbx))[0]
-bpy.ops.import_scene.fbx(filepath=first_fbx, automatic_bone_orientation=False, use_anim=True)
+fbx_props = bpy.ops.import_scene.fbx.get_rna_type().properties
+fbx_kw = {"use_anim": True} if "use_anim" in fbx_props else {}
+if "automatic_bone_orientation" in fbx_props:
+    fbx_kw["automatic_bone_orientation"] = False
+
+bpy.ops.import_scene.fbx(filepath=first_fbx, **fbx_kw)
 
 base_arm = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
 assert base_arm is not None, f"No Armature found in {first_fbx}"
@@ -43,7 +48,7 @@ for fpath in fbx_files[1:]:
     before_objs = set(bpy.data.objects.keys())
     before_acts = set(bpy.data.actions.keys())
 
-    bpy.ops.import_scene.fbx(filepath=fpath, automatic_bone_orientation=False, use_anim=True)
+    bpy.ops.import_scene.fbx(filepath=fpath, **fbx_kw)
 
     new_objs = [bpy.data.objects[k] for k in bpy.data.objects.keys() if k not in before_objs]
     new_acts = [bpy.data.actions[k] for k in bpy.data.actions.keys() if k not in before_acts]
