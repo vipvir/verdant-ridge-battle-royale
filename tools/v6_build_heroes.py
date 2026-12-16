@@ -208,11 +208,21 @@ def map_joint_to_canon(raw):
     return "Hips", "OTHER"
 
 
-def is_exact_anchor(raw):
-    rl = raw.lower()
-    if any(t in rl for t in ("twist", "share", "jaw", "eye", "facial", "ribs", "mouth", "eyelid", "eyebrow", "end_", "_end", "_0_")):
-        return False
-    return True
+def joint_anchor_score(raw, cn, pos_k):
+    """Score a joint for computing canonical bone world bind position (3=primary, 2=Twist01/ShareBone, 1=fallback, 0=skip)."""
+    if math.hypot(pos_k[0], pos_k[1], pos_k[2]) < 1e-4:
+        return 0
+    b = re.sub(r"_\d+$", "", raw.split(":")[-1].replace("_scaleCompensation", ""))
+    bl = b.lower()
+    if any(t in bl for t in ("breast", "ribs", "jaw", "eye", "facial", "mouth", "lid", "brow", "teeth", "tongue", "ear", "nose", "cheek", "chin", "lips", "end_", "_end")):
+        return 0
+    if any(t in bl for t in ("twist01", "sharebone")):
+        return 2
+    if "twist" in bl or "share" in bl:
+        return 1
+    if b == "CC_Base_Hip":
+        return 1  # Prefer CC_Base_Pelvis (score 3) over CC_Base_Hip for Hips
+    return 3
 
 
 CANON_ORDER = [
@@ -235,7 +245,7 @@ CANON_ORDER = [
 ]
 
 
-def convert_to_v6_tpose(src_glb, dst_glb, target_height, skip_mat_substrings=("cornea", "tearline", "eye_occlusion"), trim_textures_to=1024):
+def convert_to_v6_tpose(src_glb, dst_glb, target_height, skip_mat_substrings=("cornea", "tearline", "eye_occlusion", "shadow", "catcher", "backdrop", "pedestal"), trim_textures_to=1024):
     sg, sb = rt.read_glb(src_glb)
     snodes = sg["nodes"]
     pm = rt.parent_map(snodes)
@@ -244,29 +254,39 @@ def convert_to_v6_tpose(src_glb, dst_glb, target_height, skip_mat_substrings=("c
     # Support multi-skin GLBs: compute canonical mapping and bind-pose joint positions across ALL skins.
     # True glTF bind-pose transform of each joint IS inv(IBM[k]) in its mesh space!
     skins_canon = []
+    skins_valid = []
     src_pos_w = {}
+    src_score = {}
     eye_positions = []
     for sk in sg.get("skins", []):
         sj_nodes = sk["joints"]
         sibms = rt.read_accessor(sg, sb, sk["inverseBindMatrices"])
-        cur_canon = [map_joint_to_canon(snodes[j].get("name", ""))[0] for j in sj_nodes]
+        mapped = [map_joint_to_canon(snodes[j].get("name", "")) for j in sj_nodes]
+        cur_canon = [cn for cn, _ in mapped]
         skins_canon.append(cur_canon)
+        real_bones = {cn for cn, src in mapped if src != "OTHER"}
+        is_char_skin = len(sj_nodes) >= 8 or any(b in real_bones for b in ("Head", "Spine2", "LeftArm", "LeftUpLeg"))
+        skins_valid.append(is_char_skin)
+        if not is_char_skin:
+            continue
         for k, j in enumerate(sj_nodes):
             raw = snodes[j].get("name", "")
             cn = cur_canon[k]
             M = inv_m4(m4c(sibms[k]))
             pos_k = [M[0][3], M[1][3], M[2][3]]
-            if is_exact_anchor(raw) or cn not in src_pos_w:
+            sc_k = joint_anchor_score(raw, cn, pos_k)
+            if sc_k > src_score.get(cn, -1):
                 src_pos_w[cn] = pos_k
+                src_score[cn] = sc_k
             rl = raw.lower()
-            if "eye" in rl and not any(t in rl for t in ("brow", "lid", "end", "occl")):
+            if "eye" in rl and not any(t in rl for t in ("brow", "lid", "end", "occl")) and math.hypot(pos_k[0], pos_k[1], pos_k[2]) > 1e-4:
                 eye_positions.append(pos_k)
 
     def _find_ancestor_canon(ni):
         cur = ni
         while cur is not None:
-            cn = map_joint_to_canon(snodes[cur].get("name", ""))[0]
-            if cn in src_pos_w:
+            cn, src = map_joint_to_canon(snodes[cur].get("name", ""))
+            if src != "OTHER" and cn in src_pos_w:
                 return cn
             cur = pm.get(cur)
         return "Head" if "Head" in src_pos_w else "Hips"
@@ -291,23 +311,28 @@ def convert_to_v6_tpose(src_glb, dst_glb, target_height, skip_mat_substrings=("c
     for ni, nd in enumerate(snodes):
         if "mesh" not in nd:
             continue
-        m_nm = (sg["meshes"][nd["mesh"]].get("name") or nd.get("name") or "").lower()
-        sk_idx = nd.get("skin", 0) if skins_canon else None
-        cur_canon = skins_canon[sk_idx] if (sk_idx is not None and 0 <= sk_idx < len(skins_canon)) else None
+        nd_nm = (nd.get("name") or "").lower()
+        m_nm = (sg["meshes"][nd["mesh"]].get("name") or "").lower()
+        has_skin = "skin" in nd and 0 <= nd["skin"] < len(skins_canon)
+        if has_skin and not skins_valid[nd["skin"]]:
+            # Skip auxiliary non-character skins (e.g. Shadow_Catcher / Plane_001 stage planes)
+            continue
+        sk_idx = nd["skin"] if has_skin else None
+        cur_canon = skins_canon[sk_idx] if sk_idx is not None else None
         for pr in sg["meshes"][nd["mesh"]]["primitives"]:
             attrs = pr.get("attributes", {})
             if "POSITION" not in attrs or "indices" not in pr:
                 continue
             mi = pr.get("material", 0)
             mt_name = sg["materials"][mi].get("name", f"mat{mi}") if mi < len(sg.get("materials", [])) else f"mat{mi}"
-            full_nm = (m_nm + " " + mt_name).lower()
-            if any(s in full_nm for s in skip_mat_substrings):
+            full_nm = (nd_nm + " " + m_nm + " " + mt_name).lower()
+            if any(s in full_nm for s in skip_mat_substrings) or "plane_" in full_nm:
                 continue
             pos = [list(v) for v in rt.read_accessor(sg, sb, attrs["POSITION"])]
             nrm = [list(v) for v in rt.read_accessor(sg, sb, attrs["NORMAL"])] if "NORMAL" in attrs else [[0.0, 1.0, 0.0]] * len(pos)
             uv  = [list(v) for v in rt.read_accessor(sg, sb, attrs["TEXCOORD_0"])] if "TEXCOORD_0" in attrs else [[0.0, 0.0]] * len(pos)
             idx = list(rt.read_accessor(sg, sb, pr["indices"]))
-            if cur_canon is not None and "JOINTS_0" in attrs and "WEIGHTS_0" in attrs and "skin" in nd:
+            if cur_canon is not None and "JOINTS_0" in attrs and "WEIGHTS_0" in attrs:
                 jid = rt.read_accessor(sg, sb, attrs["JOINTS_0"])
                 jwt = rt.read_accessor(sg, sb, attrs["WEIGHTS_0"])
                 n_j = len(cur_canon)
@@ -326,6 +351,30 @@ def convert_to_v6_tpose(src_glb, dst_glb, target_height, skip_mat_substrings=("c
                 cjwt = [[1.0, 0.0, 0.0, 0.0] for _ in pos]
             all_verts.extend(pos)
             prim_data.append({"mi": mi, "mt_name": mt_name, "pos": pos, "nrm": nrm, "uv": uv, "jtok": cjtok, "jwt": cjwt, "idx": idx})
+
+    # Normalize Up-Axis to +Y first (fixes Z-up exports like RealGirl before Y-axis yaw alignment)
+    up_top = src_pos_w.get("Head") or src_pos_w.get("Neck") or src_pos_w.get("Spine2")
+    up_bot = src_pos_w.get("Hips") or src_pos_w.get("LeftFoot")
+    if up_top and up_bot:
+        uv_dir = [up_top[c] - up_bot[c] for c in range(3)]
+        ax = max(range(3), key=lambda c: abs(uv_dir[c]))
+        if not (ax == 1 and uv_dir[1] >= 0):
+            if ax == 2 and uv_dir[2] > 0:
+                rot_up = lambda v: [v[0], v[2], -v[1]]
+            elif ax == 2:
+                rot_up = lambda v: [v[0], -v[2], v[1]]
+            elif ax == 1:
+                rot_up = lambda v: [v[0], -v[1], -v[2]]
+            elif ax == 0 and uv_dir[0] > 0:
+                rot_up = lambda v: [-v[1], v[0], v[2]]
+            else:
+                rot_up = lambda v: [v[1], -v[0], v[2]]
+            for pd in prim_data:
+                pd["pos"] = [rot_up(p) for p in pd["pos"]]
+                pd["nrm"] = [rot_up(n) for n in pd["nrm"]]
+            src_pos_w = {cn: rot_up(p) for cn, p in src_pos_w.items()}
+            eye_positions = [rot_up(e) for e in eye_positions]
+            all_verts = [rot_up(p) for p in all_verts]
 
     # Detect facing direction in bind pose XZ (+Z forward vs -Z / +-X) using Eyes - Head (or Toe - Foot fallback)
     yaw_align = 0.0
@@ -547,8 +596,15 @@ def convert_to_v6_tpose(src_glb, dst_glb, target_height, skip_mat_substrings=("c
         key = (ti, keep_alpha)
         if key in tex_remap: return tex_remap[key]
         tx = dict(sg["textures"][ti])
-        if "source" in tx:
-            tx["source"] = copy_img(tx["source"], keep_alpha=keep_alpha)
+        src_idx = tx.get("source")
+        if src_idx is None:
+            for ext_nm in ("EXT_texture_webp", "KHR_texture_basisu"):
+                if ext_nm in tx.get("extensions", {}):
+                    src_idx = tx["extensions"][ext_nm].get("source")
+                    break
+        tx.pop("extensions", None)
+        if src_idx is not None:
+            tx["source"] = copy_img(src_idx, keep_alpha=keep_alpha)
         tx["sampler"] = 0
         nid = len(out_g["textures"]); out_g["textures"].append(tx); tex_remap[key] = nid; return nid
 
@@ -556,7 +612,16 @@ def convert_to_v6_tpose(src_glb, dst_glb, target_height, skip_mat_substrings=("c
         if mi in mat_remap: return mat_remap[mi]
         mt = dict(sg["materials"][mi])
         mn_l = mt.get("name", "").lower()
-        pbr = dict(mt.get("pbrMetallicRoughness", {}))
+        pbr = dict(mt.get("pbrMetallicRoughness") or {})
+        sg_ext = (mt.get("extensions") or {}).get("KHR_materials_pbrSpecularGlossiness")
+        if sg_ext:
+            if "diffuseTexture" in sg_ext and "baseColorTexture" not in pbr:
+                pbr["baseColorTexture"] = dict(sg_ext["diffuseTexture"])
+            if "diffuseFactor" in sg_ext and "baseColorFactor" not in pbr:
+                pbr["baseColorFactor"] = list(sg_ext["diffuseFactor"])
+            if "glossinessFactor" in sg_ext and "roughnessFactor" not in pbr:
+                pbr["roughnessFactor"] = max(0.12, min(1.0, 1.0 - float(sg_ext["glossinessFactor"])))
+            pbr.setdefault("metallicFactor", 0.0)
         is_cutout = any(t in mn_l for t in ("hair", "eyelash", "eyebrow", "brow", "lash", "scalp"))
         if "baseColorTexture" in pbr:
             t = dict(pbr["baseColorTexture"])
