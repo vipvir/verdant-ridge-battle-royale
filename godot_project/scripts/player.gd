@@ -454,8 +454,18 @@ func _setup_animation_loops() -> void:
 		"katana_ready": true,
 		"lobby_rifle_ready": true,
 		"rifle_aim_pro": true,
+		"rifle_walk": true,
 		"rifle_run_pro": true,
+		"rifle_strafe_left": true,
+		"rifle_strafe_right": true,
+		"rifle_run_backward": true,
 		"lobby_rifle_pro": true,
+		"crouch_shoot": true,
+		"crouch_unarmed_idle": true,
+		"prone_shoot": true,
+		"skydive_freefall": true,
+		"parachute_hang": true,
+		"katana_walk": true,
 		"pistol_aim_pro": true,
 		"katana_ready_pro": true,
 		"pan_ready_pro": true,
@@ -883,6 +893,10 @@ func _update_character_animation(wish_dir: Vector3, move_ratio: float, is_sprint
 			_play_anim("katana_slash", 0.06, 1.15)
 		return
 
+	if reload_timer > 0.0 and _anim_player.has_animation("rifle_reload"):
+		_play_anim("rifle_reload", 0.12, 1.15)
+		return
+
 	if heal_action == "medkit" and _anim_player.has_animation("medkit_heal"):
 		_play_anim("medkit_heal", 0.14, 1.0)
 		return
@@ -899,6 +913,8 @@ func _update_character_animation(wish_dir: Vector3, move_ratio: float, is_sprint
 	if stance == "prone":
 		if move_ratio > 0.08:
 			_play_anim("prone_crawl", 0.16, clampf(horiz_spd / maxf(prone_speed, 0.1), 0.78, 1.08))
+		elif (_aim_face_timer > 0.0 or touch_fire_held) and _anim_player.has_animation("prone_shoot"):
+			_play_anim("prone_shoot", 0.16, 1.0)
 		else:
 			_play_anim("prone_idle", 0.20, 1.0)
 		return
@@ -906,6 +922,10 @@ func _update_character_animation(wish_dir: Vector3, move_ratio: float, is_sprint
 	if stance == "crouch":
 		if move_ratio > 0.08:
 			_play_anim("crouch_walk", 0.15, clampf(horiz_spd / maxf(crouch_speed, 0.1), 0.78, 1.10))
+		elif (is_ads or _aim_face_timer > 0.0 or touch_fire_held) and _anim_player.has_animation("crouch_shoot"):
+			_play_anim("crouch_shoot", 0.15, 1.0)
+		elif equipped_weapon == "unarmed" and _anim_player.has_animation("crouch_unarmed_idle"):
+			_play_anim("crouch_unarmed_idle", 0.18, 1.0)
 		else:
 			_play_anim("crouch_idle", 0.18, 1.0)
 		return
@@ -931,17 +951,24 @@ func _update_character_animation(wish_dir: Vector3, move_ratio: float, is_sprint
 		return
 
 	if in_air:
-		_play_anim("pistol_jump", 0.10, 1.0)
+		if equipped_weapon == "m4" and _anim_player.has_animation("rifle_jump"):
+			_play_anim("rifle_jump", 0.10, 1.0)
+		else:
+			_play_anim("pistol_jump", 0.10, 1.0)
 		return
 	if move_ratio < 0.08:
 		if equipped_weapon == "m4":
-			if _anim_player.has_animation("rifle_aim_pro"):
-				_play_anim("rifle_aim_pro", 0.14, 1.0 if (_aim_face_timer > 0.0 or touch_fire_held) else 0.0)
-			elif _anim_player.has_animation("rifle_fire"):
-				_play_anim("rifle_fire", 0.16, 1.0 if (_aim_face_timer > 0.0 or touch_fire_held) else 0.0)
+			if (_aim_face_timer > 0.0 or touch_fire_held) and _anim_player.has_animation("rifle_fire"):
+				_play_anim("rifle_fire", 0.10, 1.0)
+			elif is_ads and _anim_player.has_animation("rifle_aim_pro"):
+				_play_anim("rifle_aim_pro", 0.14, 1.0)
+			elif _anim_player.has_animation("lobby_rifle_pro"):
+				_play_anim("lobby_rifle_pro", 0.18, 1.0)
+			elif _anim_player.has_animation("rifle_aim_pro"):
+				_play_anim("rifle_aim_pro", 0.14, 1.0)
 		else:
-			if _anim_player.has_animation("pistol_aim_pro"):
-				_play_anim("pistol_aim_pro", 0.14, 1.0 if (_aim_face_timer > 0.0 or touch_fire_held) else 0.0)
+			if (_aim_face_timer > 0.0 or touch_fire_held or is_ads) and _anim_player.has_animation("pistol_aim_pro"):
+				_play_anim("pistol_aim_pro", 0.14, 1.0)
 			else:
 				_play_anim("pistol_idle", 0.18, 1.0)
 		return
@@ -955,18 +982,29 @@ func _update_character_animation(wish_dir: Vector3, move_ratio: float, is_sprint
 
 	var fwd_dot := wish_dir.dot(char_fwd)
 	var right_dot := wish_dir.dot(char_right)
+	var is_rifle := (equipped_weapon == "m4")
 
 	if absf(right_dot) > absf(fwd_dot) * 1.10:
-		_play_anim("pistol_strafe_right" if right_dot >= 0.0 else "pistol_strafe_left", 0.12, walk_anim_spd)
+		var s_anim := ("rifle_strafe_right" if right_dot >= 0.0 else "rifle_strafe_left") if is_rifle else ("pistol_strafe_right" if right_dot >= 0.0 else "pistol_strafe_left")
+		if _anim_player.has_animation(s_anim):
+			_play_anim(s_anim, 0.12, walk_anim_spd)
+		else:
+			_play_anim("pistol_strafe_right" if right_dot >= 0.0 else "pistol_strafe_left", 0.12, walk_anim_spd)
 	elif fwd_dot < -0.35:
-		_play_anim("pistol_run_backward" if is_sprinting else "pistol_walk_backward", 0.14, run_anim_spd if is_sprinting else walk_anim_spd)
+		if is_rifle and is_sprinting and _anim_player.has_animation("rifle_run_backward"):
+			_play_anim("rifle_run_backward", 0.14, run_anim_spd)
+		else:
+			_play_anim("pistol_run_backward" if is_sprinting else "pistol_walk_backward", 0.14, run_anim_spd if is_sprinting else walk_anim_spd)
 	elif is_sprinting:
-		if equipped_weapon == "m4" and _anim_player.has_animation("rifle_run_pro"):
+		if is_rifle and _anim_player.has_animation("rifle_run_pro"):
 			_play_anim("rifle_run_pro", 0.12, run_anim_spd)
 		else:
 			_play_anim("pistol_run", 0.12, run_anim_spd)
 	else:
-		_play_anim("pistol_walk", 0.14, walk_anim_spd)
+		if is_rifle and _anim_player.has_animation("rifle_walk"):
+			_play_anim("rifle_walk", 0.14, walk_anim_spd)
+		else:
+			_play_anim("pistol_walk", 0.14, walk_anim_spd)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1331,17 +1369,17 @@ func _physics_process(delta: float) -> void:
 			var dive_boost := maxf(0.0, -move_drop.y) * 10.0
 			velocity.y = lerpf(velocity.y, -(28.0 + dive_boost), delta * 3.5)
 			if is_instance_valid(_model_root):
-				_model_root.rotation.x = lerpf(_model_root.rotation.x, -0.82, delta * 5.0)
-				_model_root.rotation.z = lerpf(_model_root.rotation.z, -move_drop.x * 0.28, delta * 5.0)
+				_model_root.rotation.x = lerpf(_model_root.rotation.x, -0.45, delta * 5.0)
+				_model_root.rotation.z = lerpf(_model_root.rotation.z, -move_drop.x * 0.25, delta * 5.0)
 			if _anim_player:
-				_play_anim("unarmed_jump", 0.12, 0.45)
+				_play_anim("skydive_freefall" if _anim_player.has_animation("skydive_freefall") else "unarmed_jump", 0.12, 1.0)
 		else:
 			velocity.y = lerpf(velocity.y, -10.5, delta * 4.5)
 			if is_instance_valid(_model_root):
 				_model_root.rotation.x = lerpf(_model_root.rotation.x, move_drop.y * 0.14, delta * 4.0)
 				_model_root.rotation.z = lerpf(_model_root.rotation.z, -move_drop.x * 0.22 + sin(_drop_time * 2.2) * 0.04, delta * 4.0)
 			if _anim_player:
-				_play_anim("unarmed_jump", 0.18, 0.20)
+				_play_anim("parachute_hang" if _anim_player.has_animation("parachute_hang") else "unarmed_jump", 0.18, 0.85)
 
 		move_and_slide()
 		var ground_y := TerrainData.get_height(global_position.x, global_position.z)

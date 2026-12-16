@@ -1,0 +1,115 @@
+name: Bake 47 Mixamo Anims onto Heroes (Cloud Blender)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  bake-mixamo-heroes:
+    name: Pack 47 Mixamo FBXs, Retarget & Cycles Preview
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Mixamo assets, tools, and universal heroes
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/retarget_anims.py
+            tools/v6_build_heroes.py
+            tools/blender_mixamo_pack.py
+            tools/retarget_mixamo_donor.py
+            tools/blender_v6_action_sheet.py
+            tools/v6_assets
+            godot_project/assets/characters/male1.glb
+            godot_project/assets/characters/male2.glb
+            godot_project/assets/characters/fem1.glb
+            godot_project/assets/characters/fem2.glb
+
+      - name: Install Blender, Numpy & Pillow
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender python3-numpy python3-pil xz-utils
+          blender --version
+
+      - name: Unpack 47 Mixamo FBXs, Bake Unified Donor & Apply to Heroes
+        run: |
+          mkdir -p tmp/mixamo_fbx builds/mixamo_out/characters builds/mixamo_out/previews
+          tar -xJf tools/v6_assets/mixamo_47_fbx.tar.xz -C tmp/mixamo_fbx
+          ls -1 tmp/mixamo_fbx | wc -l
+
+          blender -b --python-exit-code 1 -P tools/blender_mixamo_pack.py -- tmp/mixamo_fbx tmp/mixamo_raw_47.glb
+
+          cp tools/v6_assets/anims_donor_52b.glb builds/mixamo_out/anims_donor_52b.glb
+          cp godot_project/assets/characters/male1.glb builds/mixamo_out/characters/male1.glb
+          cp godot_project/assets/characters/male2.glb builds/mixamo_out/characters/male2.glb
+          cp godot_project/assets/characters/fem1.glb  builds/mixamo_out/characters/fem1.glb
+          cp godot_project/assets/characters/fem2.glb  builds/mixamo_out/characters/fem2.glb
+
+          python3 tools/retarget_mixamo_donor.py \
+            tmp/mixamo_raw_47.glb \
+            tools/v6_assets/anims_donor_52b.glb \
+            builds/mixamo_out/anims_donor_52b.glb \
+            builds/mixamo_out/characters/male1.glb \
+            builds/mixamo_out/characters/male2.glb \
+            builds/mixamo_out/characters/fem1.glb \
+            builds/mixamo_out/characters/fem2.glb
+
+      - name: Render Cycles Showcase on Mixamo-Rigged Heroes
+        run: |
+          python3 - << 'PY'
+          import os, subprocess, sys
+          sys.path.insert(0, "tools")
+          import retarget_anims as rt
+          from PIL import Image, ImageDraw, ImageFont
+
+          def make_render_copy(src_glb, dst_glb):
+              g, b = rt.read_glb(src_glb)
+              rh = next(i for i, n in enumerate(g["nodes"]) if n.get("name") == "mixamorig:RightHand")
+              mi = len(g["nodes"])
+              g["nodes"].append({"name": "RightHandWeaponMount", "translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0]})
+              ch = list(g["nodes"][rh].get("children", []))
+              ch.append(mi)
+              g["nodes"][rh]["children"] = ch
+              rt.write_glb(dst_glb, g, b)
+
+          names = ["male1", "fem1"]
+          for nm in names:
+              h_glb = f"builds/mixamo_out/characters/{nm}.glb"
+              r_glb = f"tmp/{nm}_render.glb"
+              make_render_copy(h_glb, r_glb)
+              subprocess.run([
+                  "blender", "-b", "--python-exit-code", "1",
+                  "-P", "tools/blender_v6_action_sheet.py",
+                  "--", r_glb, "tools/v6_assets", f"builds/mixamo_out/previews/{nm}", nm,
+              ], check=True)
+
+          cols = ["face", "idle", "run", "rifle", "katana", "grenade"]
+          titles = ["FACE", "MIXAMO IDLE", "MIXAMO RUN", "PRO RIFLE AIM", "GREAT SWORD", "TOSS GRENADE"]
+          cw, ch = 360, 450
+          pad, top_h = 12, 64
+          W = len(cols) * cw + (len(cols) + 1) * pad
+          H = top_h + len(names) * (ch + 38 + pad) + pad
+          sheet = Image.new("RGB", (W, H), (14, 20, 32))
+          draw = ImageDraw.Draw(sheet)
+          try:
+              f_big = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 26)
+              f_sm  = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 17)
+          except Exception:
+              f_big = f_sm = ImageFont.load_default()
+          draw.text((pad, 14), "MIXAMO 47-CLIP MOCAP SHOWCASE (Blender Cycles)", fill=(255, 224, 102), font=f_big)
+          for r_i, nm in enumerate(names):
+              y0 = top_h + r_i * (ch + 38 + pad)
+              draw.text((pad, y0 + 4), nm.upper(), fill=(120, 220, 255), font=f_sm)
+              for c_i, (col, ttl) in enumerate(zip(cols, titles)):
+                  x0 = pad + c_i * (cw + pad)
+                  p = f"builds/mixamo_out/previews/{nm}_{col}.png"
+                  im = Image.open(p).convert("RGB").resize((cw, ch), Image.Resampling.LANCZOS)
+                  sheet.paste(im, (x0, y0 + 28))
+                  draw.text((x0 + 6, y0 + 32), ttl, fill=(255, 240, 175), font=f_sm)
+          sheet.save("builds/mixamo_out/previews/mixamo_showcase_sheet.png", quality=92)
+          PY
+
+      - name: Upload Mixamo Heroes & Previews Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mixamo-heroes-and-previews
+          path: builds/mixamo_out
+          retention-days: 3
