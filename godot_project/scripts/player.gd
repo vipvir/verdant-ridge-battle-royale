@@ -67,6 +67,21 @@ var touch_sprint: bool = false
 var touch_sprint_lock: bool = false
 var touch_fire_held: bool = false
 
+const DROP_PLANE_PATH := "res://assets/props/drop_plane.glb"
+const PARACHUTE_PATH := "res://assets/props/parachute.glb"
+
+var drop_phase: String = "plane"   # "plane", "skydive", "parachute", "landed"
+var _drop_plane: Node3D = null
+var _plane_props: Array[Node3D] = []
+var _plane_start := Vector3(560.0, 265.0, 680.0)
+var _plane_end := Vector3(-620.0, 265.0, -700.0)
+var _plane_dir: Vector3 = Vector3.FORWARD
+var _plane_speed: float = 54.0
+var _plane_progress: float = 0.0
+var _plane_total_dist: float = 1800.0
+var _parachute_root: Node3D = null
+var _drop_time: float = 0.0
+
 var _yaw: float = 0.0
 var _pitch: float = -0.18
 var _fire_cooldown: float = 0.0
@@ -98,10 +113,117 @@ func _ready() -> void:
 	TerrainData.ensure_loaded()
 	floor_snap_length = 0.55
 	_col_shape = get_node_or_null("CollisionShape3D") as CollisionShape3D
-	global_position = Vector3(34.0, TerrainData.get_height(34.0, 282.0) + 0.3, 282.0)
 	_setup_camera()
 	_setup_character_and_weapons()
 	_apply_stance_collider(true)
+	call_deferred("_start_plane_drop")
+
+
+func _start_plane_drop() -> void:
+	drop_phase = "plane"
+	is_flying = false
+	is_driving = false
+	_plane_progress = 0.0
+	var span := _plane_end - _plane_start
+	_plane_total_dist = maxf(span.length(), 100.0)
+	_plane_dir = span / _plane_total_dist
+	global_position = _plane_start
+	velocity = Vector3.ZERO
+	_yaw = atan2(-_plane_dir.x, -_plane_dir.z) + 0.35
+	_pitch = -0.45
+	if _col_shape:
+		_col_shape.disabled = true
+	if is_instance_valid(_model_root):
+		_model_root.visible = false
+	if is_instance_valid(_spring_arm):
+		_spring_arm.collision_mask = 0
+		_spring_arm.spring_length = 28.0
+
+	var packed_plane := load(DROP_PLANE_PATH) as PackedScene
+	if packed_plane:
+		_drop_plane = packed_plane.instantiate() as Node3D
+	if not _drop_plane:
+		_drop_plane = Node3D.new()
+	_drop_plane.name = "DropPlaneC130"
+	var world_root := get_parent() if get_parent() else get_tree().current_scene
+	world_root.add_child(_drop_plane)
+	_drop_plane.global_position = _plane_start
+	_drop_plane.look_at(_plane_end, Vector3.UP)
+	_plane_props.clear()
+	_collect_plane_props(_drop_plane)
+	_show_toast("In Transport Plane — Press JUMP to drop!", 3.5)
+
+
+func _collect_plane_props(node: Node) -> void:
+	if node is MeshInstance3D:
+		var nm := node.name.to_lower()
+		if nm.begins_with("prop_") and not nm.contains("roll"):
+			_plane_props.append(node as Node3D)
+	for ch in node.get_children():
+		_collect_plane_props(ch)
+
+
+func jump_from_plane() -> void:
+	if drop_phase != "plane":
+		return
+	drop_phase = "skydive"
+	_drop_time = 0.0
+	if is_instance_valid(_model_root):
+		_model_root.visible = true
+		_model_root.rotation = Vector3(-0.78, _yaw, 0.0)
+	if is_instance_valid(_weapon_socket):
+		_weapon_socket.visible = false
+	if _col_shape:
+		_col_shape.disabled = false
+	global_position += Vector3(0.0, -4.5, 0.0)
+	velocity = Vector3(_plane_dir.x * 20.0, -24.0, _plane_dir.z * 20.0)
+	_show_toast("Skydiving! Steer to target or OPEN PARACHUTE", 2.8)
+
+
+func open_parachute() -> void:
+	if drop_phase != "skydive":
+		return
+	drop_phase = "parachute"
+	_drop_time = 0.0
+	if is_instance_valid(_model_root):
+		_model_root.rotation.x = 0.0
+		_model_root.rotation.z = 0.0
+	if not is_instance_valid(_parachute_root):
+		_parachute_root = Node3D.new()
+		_parachute_root.name = "ParachuteVisual"
+		var packed_chute := load(PARACHUTE_PATH) as PackedScene
+		if packed_chute:
+			var inst := packed_chute.instantiate() as Node3D
+			if inst:
+				_parachute_root.add_child(inst)
+		_parachute_root.position = Vector3(0.0, 1.38, 0.0)
+		_model_root.add_child(_parachute_root)
+	_parachute_root.visible = true
+	_parachute_root.scale = Vector3(0.08, 0.08, 0.08)
+	var tw := create_tween()
+	tw.tween_property(_parachute_root, "scale", Vector3.ONE, 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_show_toast("Parachute Deployed! Glide to safe ground", 2.4)
+
+
+func _finish_landing(silent: bool = false) -> void:
+	if drop_phase == "landed":
+		return
+	drop_phase = "landed"
+	if is_instance_valid(_parachute_root):
+		_parachute_root.visible = false
+	if is_instance_valid(_model_root):
+		_model_root.visible = true
+		_model_root.rotation.x = 0.0
+		_model_root.rotation.z = 0.0
+	if is_instance_valid(_weapon_socket):
+		_weapon_socket.visible = true
+	if _col_shape:
+		_col_shape.disabled = false
+	if is_instance_valid(_spring_arm):
+		_spring_arm.collision_mask = 1
+	velocity = Vector3.ZERO
+	if not silent:
+		_show_toast("Landed! Loot weapons & survive!", 2.4)
 
 
 func _setup_camera() -> void:
@@ -745,7 +867,7 @@ func deploy_gloo_wall() -> void:
 
 func _update_character_animation(wish_dir: Vector3, move_ratio: float, is_sprinting: bool, in_air: bool) -> void:
 	if is_instance_valid(_weapon_socket):
-		var hiding_weapon := (heal_action == "medkit") or (emote_timer > 0.0 and move_ratio < 0.08 and _aim_face_timer <= 0.0)
+		var hiding_weapon := (drop_phase != "landed") or (heal_action == "medkit") or (emote_timer > 0.0 and move_ratio < 0.08 and _aim_face_timer <= 0.0)
 		_weapon_socket.visible = not hiding_weapon
 	if is_instance_valid(_weapon_socket) and is_instance_valid(_pistol_attachment):
 		var inv_w := 1.0 / maxf(_pistol_attachment.global_transform.basis.x.length(), 0.0001)
@@ -906,11 +1028,15 @@ func add_touch_look(delta_xy: Vector2) -> void:
 func toggle_fly_mode() -> void:
 	if is_driving:
 		return
+	if drop_phase != "landed":
+		_finish_landing(true)
 	is_flying = not is_flying
 	velocity = Vector3.ZERO
 
 
 func try_toggle_car() -> void:
+	if drop_phase != "landed":
+		return
 	if is_driving and active_car:
 		is_driving = false
 		active_car.set_driver(null)
@@ -939,6 +1065,14 @@ func try_toggle_car() -> void:
 
 
 func trigger_jump() -> void:
+	if drop_phase == "plane":
+		jump_from_plane()
+		return
+	if drop_phase == "skydive":
+		open_parachute()
+		return
+	if drop_phase == "parachute":
+		return
 	if is_driving or is_flying:
 		return
 	if stance != "stand":
@@ -950,7 +1084,7 @@ func trigger_jump() -> void:
 
 
 func fire_pistol() -> void:
-	if is_driving or _fire_cooldown > 0.0:
+	if drop_phase != "landed" or is_driving or _fire_cooldown > 0.0:
 		return
 	_cancel_heal()
 
@@ -1130,10 +1264,94 @@ func _physics_process(delta: float) -> void:
 	if is_driving:
 		return
 
+	# Continue flying C-130 across the island and spin propellers
+	if is_instance_valid(_drop_plane) and _drop_plane.visible:
+		_plane_progress += (_plane_speed * delta) / _plane_total_dist
+		for prop in _plane_props:
+			if is_instance_valid(prop):
+				prop.rotate_object_local(Vector3.UP, delta * 26.0)
+		if _plane_progress >= 1.15:
+			_drop_plane.visible = false
+		else:
+			_drop_plane.global_position = _plane_start.lerp(_plane_end, _plane_progress)
+			if drop_phase == "plane" and _plane_progress >= 0.92:
+				jump_from_plane()
+
 	# Support hold-to-fire for touch fire button & captured mouse left-click (full-auto on M4A1)
-	if not is_flying and (touch_fire_held or (Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("fire"))):
+	if drop_phase == "landed" and not is_flying and (touch_fire_held or (Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("fire"))):
 		if _fire_cooldown <= 0.0 and reload_timer <= 0.0:
 			fire_pistol()
+
+	if drop_phase == "plane":
+		if is_instance_valid(_drop_plane):
+			global_position = _drop_plane.global_position
+		_cam_pivot.position.y = 0.0
+		_camera.fov = lerpf(_camera.fov, 64.0, delta * 8.0)
+		_spring_arm.spring_length = lerpf(_spring_arm.spring_length, 28.0, delta * 8.0)
+		_cam_pivot.rotation = Vector3(_pitch, _yaw, 0.0)
+		if Input.is_action_just_pressed("jump"):
+			jump_from_plane()
+		return
+
+	if drop_phase == "skydive" or drop_phase == "parachute":
+		_drop_time += delta
+		var kb_drop := Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
+		var move_drop := kb_drop + touch_move_vec
+		if move_drop.length() > 1.0:
+			move_drop = move_drop.normalized()
+
+		if drop_phase == "skydive" and Input.is_action_just_pressed("jump"):
+			open_parachute()
+
+		_cam_pivot.position.y = lerpf(_cam_pivot.position.y, 1.35, delta * 8.0)
+		_camera.fov = lerpf(_camera.fov, 66.0 if drop_phase == "skydive" else 60.0, delta * 6.0)
+		_spring_arm.spring_length = lerpf(_spring_arm.spring_length, 4.5 if drop_phase == "skydive" else 5.8, delta * 6.0)
+		_cam_pivot.rotation = Vector3(_pitch, _yaw, 0.0)
+
+		var d_fwd := -_cam_pivot.global_transform.basis.z
+		d_fwd.y = 0.0
+		d_fwd = d_fwd.normalized() if d_fwd.length() > 0.01 else Vector3.FORWARD
+		var d_right := _cam_pivot.global_transform.basis.x
+		d_right.y = 0.0
+		d_right = d_right.normalized() if d_right.length() > 0.01 else Vector3.RIGHT
+		var wish_drop := (d_right * move_drop.x + d_fwd * (-move_drop.y))
+		var h_spd := 27.0 if drop_phase == "skydive" else 17.5
+		if wish_drop.length() > 0.05:
+			var wn := wish_drop.normalized()
+			var mag := minf(1.0, wish_drop.length())
+			velocity.x = lerpf(velocity.x, wn.x * h_spd * mag, delta * 4.2)
+			velocity.z = lerpf(velocity.z, wn.z * h_spd * mag, delta * 4.2)
+			_model_root.rotation.y = lerp_angle(_model_root.rotation.y, atan2(-wn.x, -wn.z), delta * 6.0)
+		else:
+			velocity.x = lerpf(velocity.x, 0.0, delta * 2.5)
+			velocity.z = lerpf(velocity.z, 0.0, delta * 2.5)
+			_model_root.rotation.y = lerp_angle(_model_root.rotation.y, _yaw, delta * 4.0)
+
+		if drop_phase == "skydive":
+			var dive_boost := maxf(0.0, -move_drop.y) * 10.0
+			velocity.y = lerpf(velocity.y, -(28.0 + dive_boost), delta * 3.5)
+			if is_instance_valid(_model_root):
+				_model_root.rotation.x = lerpf(_model_root.rotation.x, -0.82, delta * 5.0)
+				_model_root.rotation.z = lerpf(_model_root.rotation.z, -move_drop.x * 0.28, delta * 5.0)
+			if _anim_player:
+				_play_anim("unarmed_jump", 0.12, 0.45)
+		else:
+			velocity.y = lerpf(velocity.y, -10.5, delta * 4.5)
+			if is_instance_valid(_model_root):
+				_model_root.rotation.x = lerpf(_model_root.rotation.x, move_drop.y * 0.14, delta * 4.0)
+				_model_root.rotation.z = lerpf(_model_root.rotation.z, -move_drop.x * 0.22 + sin(_drop_time * 2.2) * 0.04, delta * 4.0)
+			if _anim_player:
+				_play_anim("unarmed_jump", 0.18, 0.20)
+
+		move_and_slide()
+		var ground_y := TerrainData.get_height(global_position.x, global_position.z)
+		var agl := global_position.y - ground_y
+		if drop_phase == "skydive" and agl <= 68.0:
+			open_parachute()
+		elif is_on_floor() or global_position.y <= ground_y + 0.35:
+			global_position.y = maxf(global_position.y, ground_y)
+			_finish_landing()
+		return
 
 	# Smooth camera height + prone floor hug + ADS zoom
 	if is_instance_valid(_model_root):
@@ -1245,7 +1463,7 @@ func register_kill(victim_name: String) -> void:
 
 
 func take_damage(amount: float, attacker_name: String = "") -> void:
-	if is_flying:
+	if is_flying or drop_phase != "landed":
 		return
 	damage_flash_timer = 0.32
 	if ep > 0.0:
@@ -1261,6 +1479,8 @@ func take_damage(amount: float, attacker_name: String = "") -> void:
 
 
 func teleport_to(pos: Vector3) -> void:
+	if drop_phase != "landed":
+		_finish_landing(true)
 	if is_driving:
 		try_toggle_car()
 	var safe_y := TerrainData.get_height(pos.x, pos.z) + 1.2

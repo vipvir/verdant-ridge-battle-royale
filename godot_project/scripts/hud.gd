@@ -60,6 +60,8 @@ var _scope_btn: Button
 var _sprint_btn: Button
 var _pickup_btn: Button
 var _car_btn: Button
+var _drop_btn: Button
+var _drop_alt_lbl: Label
 var _combat_group: Control
 var _left_combat_group: Control
 
@@ -545,6 +547,37 @@ func _build_ui() -> void:
 	_car_btn.visible = false
 	add_child(_car_btn)
 
+	# 10. Airdrop Plane / Skydive / Parachute Controls (100% English)
+	_drop_btn = _make_btn("JUMP FROM PLANE", Vector2(240, 52), Color(0.88, 0.44, 0.06, 0.94), Color(1.0, 0.86, 0.30), func():
+		if not _player:
+			return
+		var dp := str(_player.get("drop_phase"))
+		if dp == "plane":
+			_player.jump_from_plane()
+		elif dp == "skydive":
+			_player.open_parachute()
+	, 15, 14)
+	_drop_btn.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_drop_btn.offset_left = -120
+	_drop_btn.offset_right = 120
+	_drop_btn.offset_top = -238
+	_drop_btn.offset_bottom = -186
+	_drop_btn.visible = false
+	add_child(_drop_btn)
+
+	_drop_alt_lbl = Label.new()
+	_drop_alt_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_drop_alt_lbl.offset_left = -150
+	_drop_alt_lbl.offset_right = 150
+	_drop_alt_lbl.offset_top = -270
+	_drop_alt_lbl.offset_bottom = -242
+	_drop_alt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_drop_alt_lbl.add_theme_font_size_override("font_size", 14)
+	_drop_alt_lbl.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
+	_drop_alt_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_drop_alt_lbl.visible = false
+	add_child(_drop_alt_lbl)
+
 
 func _toggle_map() -> void:
 	_map_expanded = not _map_expanded
@@ -569,7 +602,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var vp_size := get_viewport().get_visible_rect().size
 		if event.pressed:
-			if event.position.x < vp_size.x * 0.45 and _joy_touch_id == -1:
+			if _joy_ring.visible and event.position.x < vp_size.x * 0.45 and _joy_touch_id == -1:
 				_joy_touch_id = event.index
 				# Dynamic floating joystick centers on touch inside lower-left pad
 				_joy_default_center = Vector2(150.0, vp_size.y - 170.0)
@@ -659,25 +692,72 @@ func _process(delta: float) -> void:
 		return
 	_hud_slow_timer = 0.10
 
+	var drop_phase := str(_player.get("drop_phase"))
+	var alt_agl := maxi(0, int(round(p.y - TerrainData.get_height(p.x, p.z))))
+
 	var mode_str := "ON FOOT"
 	var extra := ""
-	if _player.is_driving and _player.active_car:
+	if drop_phase == "plane":
+		mode_str = "IN PLANE"
+		extra = " | ALT %dm" % alt_agl
+		_crosshair.visible = false
+		_combat_group.visible = false
+		_left_combat_group.visible = false
+		_joy_ring.visible = false
+		_car_btn.visible = false
+		_drop_btn.visible = true
+		_drop_btn.text = "JUMP FROM PLANE"
+		_drop_alt_lbl.visible = true
+		_drop_alt_lbl.text = "C-130 AIRDROP | ALT %dm — SELECT DROP ZONE" % alt_agl
+	elif drop_phase == "skydive":
+		mode_str = "SKYDIVE"
+		extra = " | ALT %dm" % alt_agl
+		_crosshair.visible = false
+		_combat_group.visible = false
+		_left_combat_group.visible = false
+		_joy_ring.visible = true
+		_car_btn.visible = false
+		_drop_btn.visible = true
+		_drop_btn.text = "OPEN PARACHUTE"
+		_drop_alt_lbl.visible = true
+		_drop_alt_lbl.text = "FREEFALL | ALT %dm (AUTO-CHUTE AT 68m)" % alt_agl
+	elif drop_phase == "parachute":
+		mode_str = "PARACHUTE"
+		extra = " | ALT %dm" % alt_agl
+		_crosshair.visible = false
+		_combat_group.visible = false
+		_left_combat_group.visible = false
+		_joy_ring.visible = true
+		_car_btn.visible = false
+		_drop_btn.visible = false
+		_drop_alt_lbl.visible = true
+		_drop_alt_lbl.text = "PARACHUTE GLIDING | ALT %dm" % alt_agl
+	elif _player.is_driving and _player.active_car:
 		mode_str = "VEHICLE"
 		extra = " | %d km/h" % _player.active_car.get_speed_kmh()
 		_crosshair.visible = false
 		_combat_group.visible = false
 		_left_combat_group.visible = false
+		_joy_ring.visible = true
 		_car_btn.visible = true
 		_car_btn.text = "EXIT CAR (E)"
+		_drop_btn.visible = false
+		_drop_alt_lbl.visible = false
 	elif _player.is_flying:
 		mode_str = "FREE-FLY"
 		_crosshair.visible = true
 		_combat_group.visible = true
 		_left_combat_group.visible = true
+		_joy_ring.visible = true
+		_drop_btn.visible = false
+		_drop_alt_lbl.visible = false
 	else:
 		_crosshair.visible = true
 		_combat_group.visible = true
 		_left_combat_group.visible = true
+		_joy_ring.visible = true
+		_drop_btn.visible = false
+		_drop_alt_lbl.visible = false
 		var near_car = _player.get_nearest_car()
 		_car_btn.visible = (near_car != null)
 		if near_car:
