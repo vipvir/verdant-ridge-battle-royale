@@ -24,12 +24,24 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 # Import the first FBX to establish the base Mixamo X-Bot armature
 first_fbx = fbx_files[0]
 first_name = os.path.splitext(os.path.basename(first_fbx))[0]
-fbx_props = bpy.ops.import_scene.fbx.get_rna_type().properties
-fbx_kw = {"use_anim": True} if "use_anim" in fbx_props else {}
-if "automatic_bone_orientation" in fbx_props:
-    fbx_kw["automatic_bone_orientation"] = False
+def import_fbx_clean(fpath):
+    if hasattr(bpy.ops.wm, "fbx_import"):
+        bpy.ops.wm.fbx_import(filepath=fpath)
+        return
+    try:
+        from io_scene_fbx import import_fbx
+    except ImportError:
+        import glob as _g
+        for p in _g.glob("/usr/lib/blender/*/scripts/addons*") + ["/usr/lib/blender/scripts/addons_core"]:
+            if p not in sys.path:
+                sys.path.append(p)
+        from io_scene_fbx import import_fbx
+    class _Op:
+        def report(self, *a, **kw):
+            pass
+    import_fbx.load(_Op(), bpy.context, filepath=fpath, use_anim=True, use_custom_normals=True)
 
-bpy.ops.import_scene.fbx(filepath=first_fbx, **fbx_kw)
+import_fbx_clean(first_fbx)
 
 base_arm = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
 assert base_arm is not None, f"No Armature found in {first_fbx}"
@@ -48,7 +60,7 @@ for fpath in fbx_files[1:]:
     before_objs = set(bpy.data.objects.keys())
     before_acts = set(bpy.data.actions.keys())
 
-    bpy.ops.import_scene.fbx(filepath=fpath, **fbx_kw)
+    import_fbx_clean(fpath)
 
     new_objs = [bpy.data.objects[k] for k in bpy.data.objects.keys() if k not in before_objs]
     new_acts = [bpy.data.actions[k] for k in bpy.data.actions.keys() if k not in before_acts]
@@ -86,6 +98,8 @@ for cname, act in sorted(actions_map.items()):
     f0 = int(round(act.frame_range[0]))
     strip = tr.strips.new(cname, f0, act)
     strip.action = act
+    if hasattr(strip, "action_slot") and hasattr(act, "slots") and len(act.slots) > 0:
+        strip.action_slot = act.slots[0]
 
 # Deselect all except base_arm
 bpy.ops.object.select_all(action="DESELECT")
