@@ -1,0 +1,107 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/map_loader.gd" id="1_map"]
+[ext_resource type="Script" path="res://scripts/player.gd" id="2_player"]
+[ext_resource type="Script" path="res://scripts/car.gd" id="3_car"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="4_hud"]
+[ext_resource type="Script" path="res://scripts/bot_manager.gd" id="5_bots"]
+[ext_resource type="Script" path="res://scripts/cinematic_vfx.gd" id="6_vfx"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
+sky_top_color = Color(0.18, 0.44, 0.78, 1)
+sky_horizon_color = Color(0.62, 0.77, 0.90, 1)
+ground_bottom_color = Color(0.10, 0.22, 0.30, 1)
+ground_horizon_color = Color(0.56, 0.70, 0.80, 1)
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("ProceduralSkyMaterial_1")
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+ambient_light_source = 3
+ambient_light_sky_contribution = 0.32
+tonemap_mode = 3
+tonemap_exposure = 0.95
+fog_enabled = true
+fog_light_color = Color(0.66, 0.79, 0.90, 1)
+fog_density = 0.00032
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
+radius = 0.38
+height = 1.95
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_car"]
+size = Vector3(1.85, 1.15, 3.8)
+
+[node name="Main" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.82, -0.44, 0.36, 0, 0.63, 0.78, -0.57, -0.64, 0.52, 0, 160, 0)
+light_color = Color(1, 0.95, 0.86, 1)
+light_energy = 0.92
+shadow_enabled = true
+directional_shadow_max_distance = 320.0
+
+[node name="WorldMap" type="Node3D" parent="."]
+script = ExtResource("1_map")
+
+[node name="Player" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 34, 22, 282)
+collision_layer = 2
+collision_mask = 13
+floor_max_angle = 0.959931
+script = ExtResource("2_player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Player"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.98, 0)
+shape = SubResource("CapsuleShape3D_player")
+
+[node name="Car" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40, 22, 274)
+collision_layer = 4
+collision_mask = 9
+floor_max_angle = 0.98
+script = ExtResource("3_car")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Car"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.80, 0)
+shape = SubResource("BoxShape3D_car")
+
+[node name="Car_Airfield" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 415, 22, -425)
+collision_layer = 4
+collision_mask = 9
+floor_max_angle = 0.98
+script = ExtResource("3_car")
+vehicle_id = "humvee_jeep"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Car_Airfield"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.80, 0)
+shape = SubResource("BoxShape3D_car")
+
+[node name="Car_Port" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -575, 11, 625)
+collision_layer = 4
+collision_mask = 9
+floor_max_angle = 0.98
+script = ExtResource("3_car")
+vehicle_id = "moto_bike"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Car_Port"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.80, 0)
+shape = SubResource("BoxShape3D_car")
+
+[node name="BotManager" type="Node3D" parent="."]
+script = ExtResource("5_bots")
+
+[node name="CinematicVFX" type="Node3D" parent="."]
+script = ExtResource("6_vfx")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("4_hud")
+player_path = NodePath("../Player")
+car_path = NodePath("../Car")

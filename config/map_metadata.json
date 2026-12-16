@@ -1,0 +1,223 @@
+{
+  "map_name": "Verdant Ridge Archipelago",
+  "world_size_meters": [
+    2048.0,
+    2048.0
+  ],
+  "bounds_xz": [
+    -1024.0,
+    1024.0
+  ],
+  "height_range_meters": [
+    -18.0,
+    120.0
+  ],
+  "height_total_span_meters": 138.0,
+  "sea_level_meters": 0.0,
+  "reservoir_water_level_meters": 14.0,
+  "heightmap_resolution": [
+    1025,
+    1025
+  ],
+  "splatmap_channels": {
+    "R": "Grass/Meadow",
+    "G": "Rock/Cliff",
+    "B": "Sand/Shore",
+    "A": "Asphalt Road"
+  },
+  "pois": [
+    {
+      "id": 1,
+      "name": "Summit Citadel",
+      "type": "Fortress / High Ground",
+      "loot_tier": "High",
+      "position": [
+        160.0,
+        62.0,
+        -220.0
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Skyline Airfield",
+      "type": "Airfield / Hangars",
+      "loot_tier": "High",
+      "position": [
+        420.0,
+        21.0,
+        -440.0
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Hydro Dam",
+      "type": "Infrastructure / Gorge",
+      "loot_tier": "Medium-High",
+      "position": [
+        -350.0,
+        18.0,
+        -350.0
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Training Yard",
+      "type": "Free Fire Training Ground",
+      "loot_tier": "High",
+      "position": [
+        -260.0,
+        18.0,
+        120.0
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Verdant Hollow",
+      "type": "Main Town",
+      "loot_tier": "High",
+      "position": [
+        40.0,
+        20.0,
+        320.0
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Port Coral",
+      "type": "Harbor Island",
+      "loot_tier": "High",
+      "position": [
+        -580.0,
+        9.5,
+        640.0
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Ironworks Refinery",
+      "type": "Industrial Plant",
+      "loot_tier": "Medium-High",
+      "position": [
+        -160.0,
+        16.0,
+        560.0
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Terrace Farms",
+      "type": "Agricultural Slopes",
+      "loot_tier": "Medium",
+      "position": [
+        520.0,
+        30.0,
+        40.0
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Cliffside Ruins",
+      "type": "Coastal Ruins",
+      "loot_tier": "Medium",
+      "position": [
+        -640.0,
+        48.0,
+        -60.0
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Beacon Crag",
+      "type": "Lighthouse Outpost",
+      "loot_tier": "Medium-High",
+      "position": [
+        740.0,
+        22.0,
+        -560.0
+      ]
+    }
+  ],
+  "bridges": [
+    {
+      "name": "North Gorge Bridge",
+      "start": [
+        -305.0,
+        0,
+        -195.0
+      ],
+      "end": [
+        -165.0,
+        0,
+        -265.0
+      ]
+    },
+    {
+      "name": "Central Valley Bridge",
+      "start": [
+        -65.0,
+        0,
+        35.0
+      ],
+      "end": [
+        45.0,
+        0,
+        -25.0
+      ]
+    },
+    {
+      "name": "South Delta Bridge",
+      "start": [
+        270.0,
+        0,
+        255.0
+      ],
+      "end": [
+        185.0,
+        0,
+        285.0
+      ]
+    },
+    {
+      "name": "Port Coral Bridge",
+      "start": [
+        -405.0,
+        0,
+        430.0
+      ],
+      "end": [
+        -495.0,
+        0,
+        535.0
+      ]
+    },
+    {
+      "name": "Beacon Crag Bridge",
+      "start": [
+        570.0,
+        0,
+        -430.0
+      ],
+      "end": [
+        665.0,
+        0,
+        -505.0
+      ]
+    }
+  ],
+  "prefabs": [
+    "house_2story.glb",
+    "house_1story.glb",
+    "hangar.glb",
+    "warehouse.glb",
+    "watchtower.glb",
+    "lighthouse.glb",
+    "storage_silo.glb",
+    "shipping_container.glb",
+    "stone_bridge.glb",
+    "pine_tree.glb",
+    "broadleaf_tree.glb",
+    "tropical_bush.glb",
+    "palm_tree.glb",
+    "boulder_cluster.glb"
+  ]
+}

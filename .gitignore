@@ -1,0 +1,11 @@
+# Large intermediate archives & caches (exceed GitHub 100MB limit or auto-generated)
+verdant_ridge_godot4_project.zip
+models/verdant_ridge_full_map.obj
+models/verdant_ridge_full_map.mtl
+godot_project/.godot/
+builds/
+**/__pycache__/
+*.pyc
+*.tmp
+*.bak
+.DS_Store

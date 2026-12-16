@@ -1,0 +1,78 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "godot_project/**"
+      - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Export Dhaka Last Survivor BR APK (arm64)
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure Godot export templates & Android keystore
+        run: |
+          mkdir -p ~/.local/share/godot/ ~/.config/godot/ ~/.android godot_project/builds/android
+          if [ -d /root/.local/share/godot/export_templates ] && [ ! -e ~/.local/share/godot/export_templates ]; then
+            ln -s /root/.local/share/godot/export_templates ~/.local/share/godot/export_templates
+          fi
+
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -keyalg RSA -genkeypair -alias androiddebugkey \
+              -keypass android -keystore ~/.android/debug.keystore \
+              -storepass android -dname "CN=Android Debug,O=Android,C=US" -validity 9999
+          fi
+
+          SDK_PATH="${ANDROID_HOME:-/usr/lib/android-sdk}"
+          if [ ! -d "$SDK_PATH" ] && [ -d /opt/android-sdk ]; then
+            SDK_PATH="/opt/android-sdk"
+          fi
+          JDK_PATH=""
+          if command -v javac >/dev/null 2>&1; then
+            JDK_PATH="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
+          elif [ -d /usr/lib/jvm/java-17-openjdk-amd64 ]; then
+            JDK_PATH="/usr/lib/jvm/java-17-openjdk-amd64"
+          fi
+
+          SETTINGS_FILE="$HOME/.config/godot/editor_settings-4.3.tres"
+          {
+            echo '[gd_resource type="EditorSettings" format=3]'
+            echo '[resource]'
+            echo "export/android/android_sdk_path = \"$SDK_PATH\""
+            if [ -n "$JDK_PATH" ]; then
+              echo "export/android/java_sdk_path = \"$JDK_PATH\""
+            fi
+            echo "export/android/debug_keystore = \"$HOME/.android/debug.keystore\""
+            echo 'export/android/debug_keystore_user = "androiddebugkey"'
+            echo 'export/android/debug_keystore_pass = "android"'
+          } > "$SETTINGS_FILE"
+
+      - name: Import Godot resources headless
+        working-directory: godot_project
+        run: |
+          godot --headless --import --quit || godot --headless --editor --quit || true
+
+      - name: Export Android Debug APK
+        working-directory: godot_project
+        run: |
+          godot --headless --verbose --export-debug "Android" builds/android/dhaka-last-survivor-br.apk
+          ls -lh builds/android/dhaka-last-survivor-br.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dhaka-last-survivor-br-apk
+          path: godot_project/builds/android/dhaka-last-survivor-br.apk
+          retention-days: 30

@@ -1,0 +1,35 @@
+name: Cloud Blender Character Preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      model_path:
+        description: "Path to GLB character inside repository"
+        required: true
+        default: "godot_project/assets/characters/male1.glb"
+
+jobs:
+  blender-render:
+    name: Render PBR Studio Previews (Blender Cycles)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Blender & Python Pillow
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends blender
+
+      - name: Render Face + Front + Back PBR PNGs
+        run: |
+          mkdir -p builds/previews
+          blender -b -P tools/blender_cloud_render.py -- "${{ inputs.model_path }}" builds/previews/hero
+          ls -lh builds/previews/
+
+      - name: Upload Blender Preview Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-character-previews
+          path: builds/previews/*.png
+          retention-days: 14
