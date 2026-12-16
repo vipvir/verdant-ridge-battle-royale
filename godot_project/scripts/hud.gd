@@ -20,6 +20,9 @@ var _minimap_panel: Control
 var _minimap_btn: Button
 var _minimap_tex_rect: TextureRect
 var _player_dot: ColorRect
+var _player_arrow: Polygon2D
+var _minimap_poi_lbl: Label
+var _poi_dots: Array[ColorRect] = []
 var _bot_dots: Array[ColorRect] = []
 var _map_expanded: bool = false
 var _hud_slow_timer: float = 0.0
@@ -220,11 +223,42 @@ func _build_ui() -> void:
 	mm_frame.add_theme_stylebox_override("panel", _make_round_style(Color(0, 0, 0, 0), Color(0.85, 0.90, 0.96, 0.85), 2, 4))
 	_minimap_panel.add_child(mm_frame)
 
+	_player_arrow = Polygon2D.new()
+	_player_arrow.polygon = PackedVector2Array([
+		Vector2(0.0, -9.0),
+		Vector2(6.0, 5.0),
+		Vector2(0.0, 2.0),
+		Vector2(-6.0, 5.0),
+	])
+	_player_arrow.color = Color(1.0, 0.94, 0.18, 0.98)
+	_minimap_panel.add_child(_player_arrow)
+
 	_player_dot = ColorRect.new()
 	_player_dot.color = Color(1.0, 0.92, 0.15)
-	_player_dot.size = Vector2(8, 8)
+	_player_dot.size = Vector2(6, 6)
 	_player_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_player_dot.visible = false
 	_minimap_panel.add_child(_player_dot)
+
+	for _p in POIS:
+		var pd := ColorRect.new()
+		pd.color = Color(0.28, 0.92, 1.0, 0.90)
+		pd.size = Vector2(6, 6)
+		pd.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_minimap_panel.add_child(pd)
+		_poi_dots.append(pd)
+
+	_minimap_poi_lbl = Label.new()
+	_minimap_poi_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_minimap_poi_lbl.offset_top = -18
+	_minimap_poi_lbl.offset_bottom = -2
+	_minimap_poi_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_minimap_poi_lbl.add_theme_font_size_override("font_size", 10)
+	_minimap_poi_lbl.add_theme_color_override("font_color", Color(1.0, 0.95, 0.72))
+	_minimap_poi_lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.95))
+	_minimap_poi_lbl.add_theme_constant_override("outline_size", 3)
+	_minimap_poi_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_minimap_panel.add_child(_minimap_poi_lbl)
 
 	for _i in range(30):
 		var bd := ColorRect.new()
@@ -836,11 +870,11 @@ func _process(delta: float) -> void:
 	else:
 		_pickup_btn.visible = false
 
-	# Update zoomed local minimap in corner (3.6x zoom) or full island when expanded
+	# Update zoomed local minimap in corner (2.5x zoom for wider POI/road clarity) or full island when expanded
 	var u := clampf((p.x + 1024.0) / 2048.0, 0.0, 1.0)
 	var v := clampf((p.z + 1024.0) / 2048.0, 0.0, 1.0)
 	var m_size := _minimap_panel.size
-	var zoom := 1.0 if _map_expanded else 3.6
+	var zoom := 1.0 if _map_expanded else 2.5
 	var tex_size := m_size * zoom
 	_minimap_tex_rect.size = tex_size
 	if _map_expanded:
@@ -849,7 +883,29 @@ func _process(delta: float) -> void:
 		var ox := clampf(m_size.x * 0.5 - u * tex_size.x, m_size.x - tex_size.x, 0.0)
 		var oy := clampf(m_size.y * 0.5 - v * tex_size.y, m_size.y - tex_size.y, 0.0)
 		_minimap_tex_rect.position = Vector2(ox, oy)
-	_player_dot.position = _minimap_tex_rect.position + Vector2(u * tex_size.x - 4.0, v * tex_size.y - 4.0)
+	var p_center := _minimap_tex_rect.position + Vector2(u * tex_size.x, v * tex_size.y)
+	_player_dot.position = p_center - Vector2(3.0, 3.0)
+	if is_instance_valid(_player_arrow):
+		_player_arrow.position = p_center
+		_player_arrow.rotation = -float(_player.get("_yaw"))
+
+	var nearest_poi := "Verdant Ridge"
+	var nearest_d := 1e9
+	for pi in range(POIS.size()):
+		var pinfo: Dictionary = POIS[pi]
+		var wp: Vector3 = pinfo["pos"]
+		var d2 := Vector2(p.x - wp.x, p.z - wp.z).length()
+		if d2 < nearest_d:
+			nearest_d = d2
+			nearest_poi = str(pinfo["name"])
+		if pi < _poi_dots.size():
+			var pu := clampf((wp.x + 1024.0) / 2048.0, 0.0, 1.0)
+			var pv := clampf((wp.z + 1024.0) / 2048.0, 0.0, 1.0)
+			var pp := _minimap_tex_rect.position + Vector2(pu * tex_size.x - 3.0, pv * tex_size.y - 3.0)
+			_poi_dots[pi].position = pp
+			_poi_dots[pi].visible = (pp.x >= 0.0 and pp.y >= 0.0 and pp.x <= m_size.x - 6.0 and pp.y <= m_size.y - 6.0)
+	if is_instance_valid(_minimap_poi_lbl):
+		_minimap_poi_lbl.text = nearest_poi.to_upper()
 
 	# Enemy radar dots on Minimap
 	var dot_i := 0

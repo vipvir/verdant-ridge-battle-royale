@@ -232,7 +232,44 @@ static func attach_jacket_3d(_skel: Skeleton3D, _bone_ids: Dictionary, _jacket_i
 	return null
 
 
+static func enhance_weapon_pbr(node: Node3D) -> void:
+	## Preserve genuine 3D PBR textures/normals and upgrade flat matte dark surfaces to brushed gunmetal & satin wood.
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes(node, meshes)
+	for mi in meshes:
+		if not mi.mesh:
+			continue
+		for sidx in range(mi.mesh.get_surface_count()):
+			var base_mat := mi.get_active_material(sidx)
+			if not (base_mat is StandardMaterial3D):
+				continue
+			var src := base_mat as StandardMaterial3D
+			var mat := src.duplicate() as StandardMaterial3D
+			if not mat.albedo_texture:
+				var c := mat.albedo_color
+				var lum := c.get_luminance()
+				var is_wood_or_tan := (c.r > c.g * 1.12 and c.r > c.b * 1.25 and lum > 0.04)
+				if is_wood_or_tan:
+					mat.albedo_color = c.lightened(0.16)
+					mat.metallic = 0.06
+					mat.roughness = minf(mat.roughness, 0.46)
+				elif lum < 0.16:
+					mat.albedo_color = c.lerp(Color(0.24, 0.26, 0.30), 0.38)
+					mat.metallic = maxf(mat.metallic, 0.72)
+					mat.roughness = minf(mat.roughness, 0.34)
+					mat.metallic_specular = 0.85
+				else:
+					mat.metallic = maxf(mat.metallic, 0.45)
+					mat.roughness = minf(mat.roughness, 0.42)
+			else:
+				mat.metallic_specular = maxf(mat.metallic_specular, 0.70)
+				if not mat.roughness_texture and mat.roughness > 0.75:
+					mat.roughness = 0.45
+			mi.set_surface_override_material(sidx, mat)
+
+
 static func tint_weapon_node(node: Node3D, accent: Color, glow: Color, strength: float = 1.20) -> void:
+	enhance_weapon_pbr(node)
 	if strength <= 0.01:
 		return
 	var meshes: Array[MeshInstance3D] = []
@@ -241,20 +278,25 @@ static func tint_weapon_node(node: Node3D, accent: Color, glow: Color, strength:
 		if not mi.mesh:
 			continue
 		for sidx in range(mi.mesh.get_surface_count()):
-			var tex := _extract_base_tex(mi.get_active_material(sidx))
-			var sm := make_evo_material(tex, {
-				"dark": Color(0.11, 0.11, 0.14),
-				"accent": accent,
-				"bright": accent.lightened(0.25),
-				"glow": glow,
-				"glow_str": strength,
-			}, false, 0.0)
-			mi.set_surface_override_material(sidx, sm)
+			var active := mi.get_active_material(sidx)
+			if not (active is StandardMaterial3D):
+				continue
+			var mat := active.duplicate() as StandardMaterial3D
+			var lum := mat.albedo_color.get_luminance()
+			# Keep 3D textures/normals/specular depth intact while applying anodized metallic accent + edge glow
+			if lum < 0.45 or mat.albedo_texture != null:
+				mat.albedo_color = mat.albedo_color.lerp(accent, clampf(0.28 * strength, 0.12, 0.42))
+			mat.metallic = maxf(mat.metallic, 0.70)
+			mat.roughness = minf(mat.roughness, 0.32)
+			mat.emission_enabled = true
+			mat.emission = glow
+			mat.emission_energy_multiplier = 0.18 * strength
+			mi.set_surface_override_material(sidx, mat)
 
 
 const WEAPON_GRIP_SPECS := {
-	"rifle":   {"rot": Vector3(0.0, 0.0, -3.0),     "pivot": Vector3(-0.004, -0.013, 0.008),  "offset": Vector3(-0.005, 0.072, 0.024), "sc": 1.0},
-	"pistol":  {"rot": Vector3(0.0, 0.0, 0.0),      "pivot": Vector3(-0.015, -0.011, -0.003), "offset": Vector3(0.002, 0.072, 0.024),  "sc": 0.90},
+	"rifle":   {"rot": Vector3(0.0, 0.0, -3.0),     "pivot": Vector3(-0.004, -0.013, 0.008),  "offset": Vector3(-0.005, 0.072, 0.024), "sc": 1.04},
+	"pistol":  {"rot": Vector3(0.0, 0.0, 0.0),      "pivot": Vector3.ZERO,                    "offset": Vector3(0.0, 0.072, 0.024),    "sc": 1.00},
 	"katana":  {"rot": Vector3(0.0, 180.0, -68.0),  "pivot": Vector3(0.0, -0.052, 0.0),       "offset": Vector3(-0.004, 0.072, 0.024), "sc": 1.0},
 	"pan":     {"rot": Vector3(0.0, 55.6, 0.0),     "pivot": Vector3(-0.015, -0.015, -0.140), "offset": Vector3(-0.004, 0.072, 0.024), "sc": 0.86},
 	"medkit":  {"rot": Vector3(-90.0, 0.0, 0.0),    "pivot": Vector3(-0.055, 0.128, 0.0),     "offset": Vector3(-0.004, 0.072, 0.024), "sc": 0.78},
@@ -276,7 +318,7 @@ static func get_grip_transform(grip_key: String) -> Transform3D:
 static func build_equipped_weapon_visual(gun_id: String, gs: Node) -> Node3D:
 	## ONE SINGLE CANONICAL WEAPON SOCKET calibrated per weapon palm grip!
 	var spec: Dictionary = gs.WEAPONS.get(gun_id, gs.WEAPONS["akm"])
-	var skin: Dictionary = gs.WEAPON_SKINS.get(gs.equipped_gun_skin, gs.WEAPON_SKINS["dragon_flame"])
+	var skin: Dictionary = gs.WEAPON_SKINS.get(gs.equipped_gun_skin, gs.WEAPON_SKINS["classic"])
 	var root := Node3D.new()
 	root.name = "EquippedWeaponVisual"
 	var packed := load(spec["glb"]) as PackedScene
@@ -291,5 +333,7 @@ static func build_equipped_weapon_visual(gun_id: String, gs: Node) -> Node3D:
 		if vfx_p:
 			vfx_p.position = Vector3(0.0, 0.35, 0.0)
 			root.add_child(vfx_p)
+	else:
+		enhance_weapon_pbr(inst)
 	root.add_child(inst)
 	return root

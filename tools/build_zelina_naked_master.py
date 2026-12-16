@@ -34,9 +34,9 @@ import build_and_verify_base_v3 as bv3
 # Exact canonical weapon/item transforms inside Zelina's RightHand bone space:
 # Zelina RightHand frame: (0,0,0)=wrist, P_palm_inside = (-0.005, +0.072, +0.024) inside curled 4 fingers!
 WEAPON_GRIP_SPECS = {
-    "akm":     {"rot_deg": (0.0, 0.0, -3.0),     "pivot": (-0.004, -0.013, 0.008),  "offset": (-0.005, 0.072, 0.024), "scale": 1.0},
-    "m4a1":    {"rot_deg": (0.0, 0.0, -3.0),     "pivot": (-0.019, -0.004, 0.002),  "offset": (-0.005, 0.072, 0.024), "scale": 1.0},
-    "deagle":  {"rot_deg": (0.0, 0.0, 0.0),      "pivot": (-0.015, -0.011, -0.003), "offset": (0.002, 0.072, 0.024),  "scale": 0.90},
+    "akm":     {"rot_deg": (0.0, 0.0, -3.0),     "pivot": (-0.004, -0.013, 0.008),  "offset": (-0.005, 0.072, 0.024), "scale": 1.04},
+    "m4a1":    {"rot_deg": (0.0, 0.0, -3.0),     "pivot": (-0.019, -0.004, 0.002),  "offset": (-0.005, 0.072, 0.024), "scale": 1.04},
+    "deagle":  {"rot_deg": (0.0, 0.0, 0.0),      "pivot": (0.0, 0.0, 0.0),          "offset": (0.000, 0.072, 0.024),  "scale": 1.00},
     "katana":  {"rot_deg": (0.0, 180.0, -68.0),  "pivot": (0.0, -0.052, 0.0),       "offset": (-0.004, 0.072, 0.024), "scale": 1.0},
     "pan":     {"rot_deg": (0.0, 55.6, 0.0),     "pivot": (-0.015, -0.015, -0.140), "offset": (-0.004, 0.072, 0.024), "scale": 0.86},
     "medkit":  {"rot_deg": (-90.0, 0.0, 0.0),    "pivot": (-0.055, 0.128, 0.0),     "offset": (-0.004, 0.072, 0.024), "scale": 0.78},
@@ -523,7 +523,7 @@ def apply_solid_anims_and_grips(clean_glb, donor_glb, out_glb):
 
     # 1. Stabilize Mixamo locomotion & emotes
     for cname, kr in [
-        ("unarmed_idle", 0.55), ("unarmed_walk", 0.65), ("unarmed_jump", 0.65),
+        ("unarmed_idle", 0.55), ("unarmed_walk", 0.65), ("unarmed_run", 0.35), ("unarmed_jump", 0.65),
         ("skydive_freefall", 0.75), ("parachute_hang", 0.75), ("landing_roll", 0.85),
         ("crouch_unarmed_idle", 0.65), ("death_back", 0.85),
         ("emote_salute", 0.60), ("emote_booyah", 0.70), ("emote_power_flex", 0.65), ("emote_groove", 0.75),
@@ -616,14 +616,14 @@ def apply_solid_anims_and_grips(clean_glb, donor_glb, out_glb):
     def pistol_fn(sprint_tuck=False):
         def _fn(u, chest, hips):
             if sprint_tuck:
-                bob = 0.022 * math.sin(u * 4.0 * math.pi)
-                sw = 0.19 * math.sin(u * 2.0 * math.pi)
-                # Right hand tucked cleanly near right chest-shoulder pointing forward-up +20 deg
-                rtgt = _add3(chest, [-0.18, 0.02 + bob, 0.24])
-                ltgt = _add3(chest, [0.22, -0.08 + bob, 0.12 - sw])
+                bob = 0.020 * math.sin(u * 4.0 * math.pi)
+                sw = 0.18 * math.sin(u * 2.0 * math.pi)
+                # Right hand holds Deagle forward-right near chest; Left arm pumps naturally beside waist!
+                rtgt = _add3(chest, [-0.18, -0.02 + bob, 0.25])
+                ltgt = _add3(chest, [0.25, -0.22 - 0.03 * math.sin(u * 2.0 * math.pi), 0.06 - sw])
                 return {
-                    "Right_target": (rtgt, [-0.45, -0.80, -0.30], [0.04, 0.34, 0.94], [0.0, 0.94, -0.34]),
-                    "Left_target":  (ltgt, [0.40, -0.85, -0.30], [0.0, -0.35, 0.93], [-0.95, 0.20, 0.10]),
+                    "Right_target": (rtgt, [-0.38, -0.85, -0.25], [0.04, 0.30, 0.95], [0.0, 0.95, -0.30]),
+                    "Left_target":  (ltgt, [0.35, -0.85, -0.30], [0.0, -0.35, 0.93], [0.90, 0.30, -0.10]),
                 }
             bob = 0.008 * math.sin(u * 4.0 * math.pi)
             rtgt = _add3(chest, [-0.08, 0.05 + bob, 0.38])
@@ -752,7 +752,8 @@ def apply_solid_anims_and_grips(clean_glb, donor_glb, out_glb):
     # Solid upright torso presets
     spine_aim = {"_upright_hips": True, "Spine": (0.04, 0.0, 0.0), "Spine1": (0.04, -0.12, 0.0), "Spine2": (0.03, 0.0, 0.0), "Head": (-0.04, 0.10, 0.0)}
     spine_sprint = {"Spine": lambda u: (0.08, -0.04*math.sin(u*6.28), 0.0), "Spine1": lambda u: (0.08, -0.06*math.sin(u*6.28), 0.0), "Spine2": (0.05, 0.0, 0.0), "Head": (-0.14, 0.0, 0.0)}
-    spine_sprint_rifle = {"Spine": (0.08, 0.0, 0.0), "Spine1": (0.07, -0.10, 0.0), "Spine2": (0.04, 0.0, 0.0), "Head": (-0.14, 0.08, 0.0)}
+    spine_sprint_rifle = {"_upright_hips": True, "Spine": (0.12, 0.0, 0.0), "Spine1": (0.08, -0.10, 0.0), "Spine2": (0.04, 0.0, 0.0), "Head": (-0.18, 0.08, 0.0)}
+    spine_sprint_pistol = {"_upright_hips": True, "Spine": (0.11, 0.0, 0.0), "Spine1": (0.06, -0.04, 0.0), "Spine2": (0.03, 0.0, 0.0), "Head": (-0.15, 0.04, 0.0)}
     spine_crouch = {"Spine": (0.14, 0.0, 0.0), "Spine1": (0.10, -0.10, 0.0), "Spine2": (0.06, 0.0, 0.0), "Head": (-0.18, 0.08, 0.0)}
     spine_medkit = {"_upright_hips": True, "Spine": (0.16, 0.0, 0.0), "Spine1": (0.14, -0.08, 0.0), "Spine2": (0.08, 0.0, 0.0), "Head": (0.18, 0.06, 0.0)}
     spine_drink = {
@@ -811,10 +812,9 @@ def apply_solid_anims_and_grips(clean_glb, donor_glb, out_glb):
     overlay_solid_ik_onto_clip(g, b, "unarmed_idle", "grenade_ready", {"_upright_hips": True, "Spine1": (0.04, -0.14, 0.0), "Head": (-0.04, 0.12, 0.0)}, grenade_ready_fn)
     overlay_solid_ik_onto_clip(g, b, "unarmed_idle", "grenade_throw", {"_upright_hips": True, "Spine1": lambda u: (0.06, -0.28 + 0.55*_clamp((u-0.2)/0.5, 0.0, 1.0), 0.0)}, grenade_throw_fn)
 
-    # 3. Brand NEW Athletic Battle Royale Sprints (unarmed_run, rifle_run_pro, pistol_run)
-    build_athletic_sprint_clip(g, b, "unarmed_run",   spine_sprint,       unarmed_sprint_arms_fn, dur=0.76, n_frames=25)
-    build_athletic_sprint_clip(g, b, "rifle_run_pro", spine_sprint_rifle, rifle_aim_fn(0.0, ready_diag=True), dur=0.76, n_frames=25)
-    build_athletic_sprint_clip(g, b, "pistol_run",    spine_sprint_rifle, pistol_fn(sprint_tuck=True), dur=0.76, n_frames=25)
+    # 3. Natural Mixamo-mocap-driven Battle Royale Sprints (real mocap legs/pelvis + clean 2-bone weapon carry)
+    overlay_solid_ik_onto_clip(g, b, "rifle_run_pro", "rifle_run_pro", spine_sprint_rifle, rifle_aim_fn(0.0, ready_diag=True))
+    overlay_solid_ik_onto_clip(g, b, "pistol_run",    "pistol_run",    spine_sprint_pistol, pistol_fn(sprint_tuck=True))
 
     # 4. Exact anatomical 5-finger palm & thumb wrap across ALL clips
     apply_anatomical_finger_grips(g, b, {

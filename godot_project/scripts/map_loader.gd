@@ -40,13 +40,25 @@ func _setup_collisions_recursive(node: Node, prefixes: Array) -> void:
 		var mi := node as MeshInstance3D
 		if mi.mesh != null:
 			if mi.name == "Terrain":
+				var detail_tex := _build_terrain_detail_tex()
 				for si in range(mi.mesh.get_surface_count()):
 					var smat := mi.mesh.surface_get_material(si)
 					if smat is StandardMaterial3D:
 						var tm := smat as StandardMaterial3D
-						tm.roughness = 0.98
+						tm.roughness = 0.96
 						tm.metallic = 0.0
-						tm.metallic_specular = 0.05
+						tm.metallic_specular = 0.08
+						if detail_tex:
+							var ov := StandardMaterial3D.new()
+							ov.albedo_texture = detail_tex
+							ov.albedo_color = Color(1.0, 1.0, 1.0, 0.24)
+							ov.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+							ov.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+							ov.uv1_triplanar = true
+							ov.uv1_scale = Vector3(0.32, 0.32, 0.32)
+							ov.roughness = 0.94
+							ov.metallic_specular = 0.05
+							tm.next_pass = ov
 			var nname: String = mi.name
 			var pname: String = mi.get_parent().name if mi.get_parent() else ""
 			var hit := prefixes.is_empty()
@@ -65,6 +77,20 @@ func _setup_collisions_recursive(node: Node, prefixes: Array) -> void:
 					mi.add_child(sb)
 	for child in node.get_children():
 		_setup_collisions_recursive(child, prefixes)
+
+
+func _build_terrain_detail_tex() -> ImageTexture:
+	var sz := 128
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42077
+	for y in range(sz):
+		for x in range(sz):
+			var n := rng.randi_range(-28, 28)
+			var v := clampi(128 + n, 70, 185)
+			img.set_pixel(x, y, Color8(v, clampi(v + rng.randi_range(-6, 6), 65, 190), clampi(v - 6, 60, 180), 255))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 
 func _extract_first_mesh(glb_path: String) -> Mesh:
@@ -140,8 +166,16 @@ func _spawn_foliage_multimeshes() -> void:
 
 		var buckets := {}
 		for d in list:
-			var gx := clampi(int((float(d[0]) - WORLD_MIN) / CELL_SIZE), 0, GRID_N - 1)
-			var gz := clampi(int((float(d[2]) - WORLD_MIN) / CELL_SIZE), 0, GRID_N - 1)
+			var px := float(d[0])
+			var pz := float(d[2])
+			var psc := float(d[3])
+			var th := TerrainData.get_height(px, pz)
+			# Clamp every rock/tree flush onto terrain (zero floating boulders on cliff edges)
+			var fy := minf(float(d[1]), th) - (0.48 * psc if (ftype == 4 or ftype == 5) else 0.20)
+			d[1] = fy
+
+			var gx := clampi(int((px - WORLD_MIN) / CELL_SIZE), 0, GRID_N - 1)
+			var gz := clampi(int((pz - WORLD_MIN) / CELL_SIZE), 0, GRID_N - 1)
 			var key := gx * GRID_N + gz
 			if not (key in buckets):
 				buckets[key] = []
@@ -150,9 +184,9 @@ func _spawn_foliage_multimeshes() -> void:
 			if ftype == 4 or ftype == 5:
 				var cs := CollisionShape3D.new()
 				var sp := SphereShape3D.new()
-				sp.radius = 1.65 * float(d[3])
+				sp.radius = 1.65 * psc
 				cs.shape = sp
-				cs.position = Vector3(float(d[0]), float(d[1]) + 1.15 * float(d[3]), float(d[2]))
+				cs.position = Vector3(px, fy + 1.15 * psc, pz)
 				rock_col_body.add_child(cs)
 
 		var vis_dist := 210.0
