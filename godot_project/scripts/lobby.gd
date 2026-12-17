@@ -17,7 +17,7 @@ var _stage_root: Node3D
 var _hero_pivot: Node3D
 var _hero_model: Node3D
 var _hero_skel: Skeleton3D = null
-var _left_ik: SkeletonIK3D = null
+var _left_ik: Variant = null
 var _equipped_weapon_vis: Node3D = null
 var _pet_node: Node3D
 var _cam_3d: Camera3D
@@ -83,7 +83,7 @@ func _process(delta: float) -> void:
 		if _vault_tab == "vehicles" and _mode == "vault" and not _dragging:
 			_hero_yaw += delta * 0.45
 		_hero_pivot.rotation.y = lerp_angle(_hero_pivot.rotation.y, _hero_yaw, minf(1.0, delta * 12.0))
-	if is_instance_valid(_left_ik) and is_instance_valid(_hero_skel) and is_instance_valid(_hero_model) and _hero_model.visible:
+	if _left_ik is Dictionary and is_instance_valid(_hero_skel) and is_instance_valid(_hero_model) and _hero_model.visible:
 		var gspec: Dictionary = _gs().WEAPONS.get(_gs().equipped_gun, _gs().WEAPONS["akm"])
 		var gslot: String = str(gspec.get("slot", "m4"))
 		var gpose: String = str(gspec.get("pose", "rifle_cradle"))
@@ -172,31 +172,39 @@ func _build_backdrop_and_3d_stage() -> void:
 	var e := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.24, 0.34, 0.52)
-	sky_mat.sky_horizon_color = Color(0.55, 0.62, 0.74)
-	sky_mat.ground_bottom_color = Color(0.14, 0.16, 0.22)
-	sky_mat.ground_horizon_color = Color(0.32, 0.36, 0.44)
+	sky_mat.sky_top_color = Color(0.30, 0.40, 0.58)
+	sky_mat.sky_horizon_color = Color(0.68, 0.74, 0.84)
+	sky_mat.ground_bottom_color = Color(0.34, 0.36, 0.42)
+	sky_mat.ground_horizon_color = Color(0.52, 0.56, 0.64)
 	sky.sky_material = sky_mat
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_sky_contribution = 0.85
-	e.ambient_light_energy = 0.72
+	e.ambient_light_sky_contribution = 0.95
+	e.ambient_light_energy = 0.96
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.environment = e
 	_viewport.add_child(env)
 
 	var key := DirectionalLight3D.new()
-	key.rotation_degrees = Vector3(-34, -28, 0)
-	key.light_color = Color(1.0, 0.96, 0.90)
-	key.light_energy = 1.05
+	key.rotation_degrees = Vector3(-30, -28, 0)
+	key.light_color = Color(1.0, 0.97, 0.92)
+	key.light_energy = 0.92
 	key.shadow_enabled = true
+	key.shadow_bias = 0.04
 	_viewport.add_child(key)
+
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-14, 38, 0)
+	fill.light_color = Color(0.92, 0.95, 1.0)
+	fill.light_energy = 0.65
+	fill.shadow_enabled = false
+	_viewport.add_child(fill)
 
 	var rim := DirectionalLight3D.new()
 	rim.rotation_degrees = Vector3(-18, 148, 0)
-	rim.light_color = Color(0.45, 0.78, 1.0)
-	rim.light_energy = 0.68
+	rim.light_color = Color(0.55, 0.82, 1.0)
+	rim.light_energy = 0.55
 	_viewport.add_child(rim)
 
 	_stage_root = Node3D.new()
@@ -304,10 +312,10 @@ func _rebuild_3d_hero_and_pet() -> void:
 		if p_packed:
 			_pet_node = p_packed.instantiate() as Node3D
 			_pet_node.scale = Vector3.ONE * 0.42
-			_pet_node.position = Vector3(0.76, 0.28, -0.05)
+			_pet_node.position = Vector3(0.68, 0.16, 0.06)
 			_pet_node.rotation.y = PI * 0.5 - 0.35
 			_stage_root.add_child(_pet_node)
-			CharacterAssembler.tint_weapon_node(_pet_node, Color(0.14, 0.86, 1.0), Color(0.18, 0.90, 1.0))
+			CharacterAssembler.polish_cyber_wolf(_pet_node)
 			var pa := CharacterAssembler.find_anim_player(_pet_node)
 			if pa and pa.has_animation("04_Idle"):
 				var anim := pa.get_animation("04_Idle")

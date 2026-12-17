@@ -103,9 +103,59 @@ static func make_evo_material(base_tex: Texture2D, style_dict: Dictionary, is_pa
 	return sm
 
 
+static func polish_character_skin(char_inst: Node3D) -> void:
+	## Eliminates harsh normal ripples & metallic dark spots on base character skin.
+	if not is_instance_valid(char_inst):
+		return
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes(char_inst, meshes)
+	for mi in meshes:
+		if not mi.mesh:
+			continue
+		for sidx in range(mi.mesh.get_surface_count()):
+			var active := mi.get_active_material(sidx)
+			if not (active is StandardMaterial3D):
+				continue
+			var mat := active.duplicate() as StandardMaterial3D
+			if mat.normal_enabled and mat.normal_scale > 0.14:
+				mat.normal_scale = 0.10
+			if mat.metallic > 0.75:
+				mat.metallic = 0.04
+				mat.roughness = 0.28
+			else:
+				mat.metallic = 0.0
+				mat.roughness = clampf(mat.roughness, 0.34, 0.56)
+			mi.set_surface_override_material(sidx, mat)
+
+
+static func polish_cyber_wolf(pet_node: Node3D) -> void:
+	## Fixes metallic=1.0 black silhouette on cyber_wolf.glb and adds crisp bright cyber rim glow.
+	if not is_instance_valid(pet_node):
+		return
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes(pet_node, meshes)
+	for mi in meshes:
+		if not mi.mesh:
+			continue
+		for sidx in range(mi.mesh.get_surface_count()):
+			var active := mi.get_active_material(sidx)
+			if not (active is StandardMaterial3D):
+				continue
+			var mat := active.duplicate() as StandardMaterial3D
+			mat.metallic = 0.14
+			mat.roughness = 0.45
+			if mat.albedo_color.get_luminance() < 0.22:
+				mat.albedo_color = Color(0.56, 0.74, 0.90)
+			else:
+				mat.albedo_color = mat.albedo_color.lerp(Color(0.74, 0.92, 1.0), 0.35)
+			mat.emission_enabled = true
+			mat.emission = Color(0.16, 0.84, 1.0)
+			mat.emission_energy_multiplier = 0.22
+			mi.set_surface_override_material(sidx, mat)
+
+
 static func apply_outfit_shaders(_char_inst: Node3D, _gs: Node) -> void:
-	# All character outfits deleted: pure unclothed base character only.
-	return
+	polish_character_skin(_char_inst)
 
 
 static func create_particle_vfx(vfx_style: String, radius: float = 0.25, span_y: float = 0.55) -> CPUParticles3D:
@@ -315,32 +365,48 @@ static func get_grip_transform(grip_key: String) -> Transform3D:
 	return Transform3D(b.scaled(Vector3.ONE * sc), off - b * (piv * sc))
 
 
-static func setup_left_hand_ik(skel: Skeleton3D, bone_ids: Dictionary) -> SkeletonIK3D:
-	## Runtime Free Fire/PUBG style Two-Bone Left-Hand IK pinning LeftHand onto weapon's LeftHandIK socket.
-	if not skel or not ("leftarm" in bone_ids) or not ("lefthand" in bone_ids):
+static func setup_left_hand_ik(skel: Skeleton3D, bone_ids: Dictionary) -> Variant:
+	## Deterministic Analytic Two-Bone Left-Hand IK state (100% consistent on Godot 4.3 & 4.8).
+	if not skel or not ("leftarm" in bone_ids) or not ("leftforearm" in bone_ids) or not ("lefthand" in bone_ids):
 		return null
-	var ik := SkeletonIK3D.new()
-	ik.name = "LeftHandIKSolver"
-	ik.root_bone = skel.get_bone_name(bone_ids["leftarm"])
-	ik.tip_bone = skel.get_bone_name(bone_ids["lefthand"])
-	ik.use_magnet = true
-	ik.magnet = Vector3(0.42, -0.82, -0.25)
-	ik.override_tip_basis = true
-	ik.interpolation = 0.0
-	skel.add_child(ik)
-	ik.start()
-	return ik
+	return {
+		"la": int(bone_ids["leftarm"]),
+		"le": int(bone_ids["leftforearm"]),
+		"lh": int(bone_ids["lefthand"]),
+		"w": 0.0,
+	}
 
 
-static func update_left_hand_ik(ik: SkeletonIK3D, skel: Skeleton3D, weapon_visual: Node3D, pose_style: String, target_weight: float, delta: float) -> void:
-	if not is_instance_valid(ik) or not is_instance_valid(skel):
+static func _shortest_arc_quat(from_v: Vector3, to_v: Vector3) -> Quaternion:
+	var a := from_v.normalized()
+	var b := to_v.normalized()
+	var d := clampf(a.dot(b), -1.0, 1.0)
+	if d > 0.99995:
+		return Quaternion.IDENTITY
+	if d < -0.99995:
+		var orth := a.cross(Vector3.UP)
+		if orth.length_squared() < 0.001:
+			orth = a.cross(Vector3.RIGHT)
+		return Quaternion(orth.normalized(), PI)
+	return Quaternion(a, b)
+
+
+static func update_left_hand_ik(ik_state: Variant, skel: Skeleton3D, weapon_visual: Node3D, pose_style: String, target_weight: float, delta: float) -> void:
+	if not (ik_state is Dictionary) or not is_instance_valid(skel):
 		return
-	var w := clampf(target_weight, 0.0, 1.0)
+	skel.clear_bones_global_pose_override()
+	var st: Dictionary = ik_state
+	var w_tgt := clampf(target_weight, 0.0, 1.0)
 	var sock: Node3D = null
 	if is_instance_valid(weapon_visual) and weapon_visual.visible:
 		sock = weapon_visual.find_child("LeftHandIK", true, false) as Node3D
 	if not sock or pose_style in ["katana", "pan", "none", ""]:
-		ik.interpolation = lerpf(ik.interpolation, 0.0, minf(1.0, delta * 14.0))
+		st["w"] = lerpf(float(st["w"]), 0.0, minf(1.0, delta * 14.0))
+		return
+
+	st["w"] = lerpf(float(st["w"]), w_tgt, minf(1.0, delta * 18.0))
+	var w_cur := float(st["w"])
+	if w_cur <= 0.01:
 		return
 
 	# Weapon canonical basis in world space (+Y=muzzle, +X=up, +Z=char_left)
@@ -376,12 +442,73 @@ static func update_left_hand_ik(ik: SkeletonIK3D, skel: Skeleton3D, weapon_visua
 	var az := lh_palm.normalized()
 	var ax := (-thumb_w).normalized()
 	var lh_fwd := az.cross(ax).normalized()
-	var lh_up := lh_fwd.cross(az).normalized()
-	var H_wrist := palm_center - lh_fwd * palm_dist - lh_palm * palm_in
+	var H_wrist_world := palm_center - lh_fwd * palm_dist - lh_palm * palm_in
 
-	var world_xf := Transform3D(Basis(lh_up, lh_fwd, az).orthonormalized(), H_wrist)
-	ik.target = skel.global_transform.affine_inverse() * world_xf
-	ik.interpolation = lerpf(ik.interpolation, w, minf(1.0, delta * 18.0))
+	var idx_la := int(st["la"])
+	var idx_le := int(st["le"])
+	var idx_lh := int(st["lh"])
+	var gp_la := skel.get_bone_global_pose(idx_la)
+	var gp_le := skel.get_bone_global_pose(idx_le)
+	var gp_lh := skel.get_bone_global_pose(idx_lh)
+	var S := gp_la.origin
+	var E0 := gp_le.origin
+	var W0 := gp_lh.origin
+	var L1 := S.distance_to(E0)
+	var L2 := E0.distance_to(W0)
+	if L1 < 0.02 or L2 < 0.02:
+		return
+
+	var T := skel.to_local(H_wrist_world)
+	var sw_vec := T - S
+	var raw_d := sw_vec.length()
+	if raw_d < 0.02:
+		return
+	var dir_sw := sw_vec / raw_d
+	var d := clampf(raw_d, absf(L1 - L2) + 0.015, (L1 + L2) * 0.985)
+
+	# Keep elbow strictly forward/left/down (NEVER behind spine!)
+	var anim_elb := E0 - S
+	var anat_elb := Vector3(0.50, -0.76, 0.42)
+	var pole := (anim_elb.normalized() * 0.65 + anat_elb * 0.35)
+	pole.z = maxf(pole.z, 0.22)
+	pole.y = minf(pole.y, -0.25)
+	pole.x = maxf(pole.x, 0.12)
+
+	var cos_a := clampf((L1 * L1 + d * d - L2 * L2) / (2.0 * L1 * d), -0.999, 0.999)
+	var sin_a := sqrt(maxf(0.0, 1.0 - cos_a * cos_a))
+	var perp := pole - dir_sw * pole.dot(dir_sw)
+	if perp.length_squared() < 0.0001:
+		perp = anat_elb.cross(dir_sw)
+	perp = perp.normalized()
+
+	var E_new := S + dir_sw * (L1 * cos_a) + perp * (L1 * sin_a)
+	var W_new := S + dir_sw * d
+
+	var u_old := (E0 - S).normalized()
+	var u_new := (E_new - S).normalized()
+	var q_upper := _shortest_arc_quat(u_old, u_new)
+	var new_gp_la := Transform3D((Basis(q_upper) * gp_la.basis).orthonormalized(), S)
+
+	var f_old_rot := q_upper * (W0 - E0).normalized()
+	var f_new := (W_new - E_new).normalized()
+	var q_lower := _shortest_arc_quat(f_old_rot, f_new)
+	var q_fore := q_lower * q_upper
+	var new_gp_le := Transform3D((Basis(q_fore) * gp_le.basis).orthonormalized(), E_new)
+
+	# Gently align LeftHand palm (+Z) & fingers (+Y) toward gun foregrip
+	var sk_inv := skel.global_transform.basis.inverse()
+	var p_palm := (sk_inv * lh_palm).normalized()
+	var p_fwd := (sk_inv * lh_fwd).normalized()
+	var p_up := p_fwd.cross(p_palm).normalized()
+	if p_up.length_squared() < 0.01:
+		p_up = Vector3.UP
+	var goal_q := Basis(p_up, p_fwd, p_palm).orthonormalized().get_rotation_quaternion()
+	var cur_hand_q := (Basis(q_fore) * gp_lh.basis).orthonormalized().get_rotation_quaternion()
+	var new_gp_lh := Transform3D(Basis(cur_hand_q.slerp(goal_q, 0.72)), W_new)
+
+	skel.set_bone_global_pose_override(idx_la, new_gp_la, w_cur, true)
+	skel.set_bone_global_pose_override(idx_le, new_gp_le, w_cur, true)
+	skel.set_bone_global_pose_override(idx_lh, new_gp_lh, w_cur, true)
 
 
 static func build_equipped_weapon_visual(gun_id: String, gs: Node) -> Node3D:

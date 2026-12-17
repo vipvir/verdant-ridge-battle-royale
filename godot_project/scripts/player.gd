@@ -66,7 +66,7 @@ var _pistol_range: float = 120.0
 var _pistol_pose: String = "pistol_cup"
 var _pistol_sfx: String = "fire_pistol"
 var _melee_gun_id: String = "katana"
-var _left_ik: SkeletonIK3D = null
+var _left_ik: Variant = null
 var _footstep_timer: float = 0.0
 var kills: int = 0
 var hitmarker_timer: float = 0.0
@@ -289,6 +289,7 @@ func _setup_character_and_weapons() -> void:
 		char_pivot.add_child(_char_inst)
 		var target_h := 1.90 if (gs and str(gs.CHARACTERS.get(gs.selected_character, {}).get("gender", "M")) == "F") else 1.98
 		CharacterAssembler.normalize_character_scale(_char_inst, target_h)
+		CharacterAssembler.polish_character_skin(_char_inst)
 		if gs:
 			CharacterAssembler.apply_outfit_shaders(_char_inst, gs)
 		_skel = _find_skeleton(_char_inst)
@@ -1127,7 +1128,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not pickup_nearest_loot():
 			try_toggle_car()
 	elif event.is_action_pressed("fire"):
-		fire_pistol()
+		if (event is InputEventKey) or (Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED):
+			fire_pistol()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_1:
@@ -1614,7 +1616,7 @@ func _physics_process(delta: float) -> void:
 	_update_character_animation(wish_dir, move_ratio, is_sprinting, in_air_now)
 
 	# Runtime Dual-Socket LeftHandIK lock + footstep SFX/dust
-	if is_instance_valid(_left_ik) and is_instance_valid(_skel):
+	if _left_ik is Dictionary and is_instance_valid(_skel):
 		var act_vis: Node3D = _m4_visual if equipped_weapon == "m4" else (_pistol_visual if equipped_weapon == "pistol" else null)
 		var p_style := _primary_pose if equipped_weapon == "m4" else _pistol_pose
 		var want_ik := (

@@ -24,8 +24,8 @@ func _upgrade_environment_and_sun(root: Node) -> void:
 		sky_mat.sky_horizon_color = Color(0.68, 0.78, 0.90)
 		sky_mat.sky_curve = 0.14
 		sky_mat.sky_energy_multiplier = 1.25
-		sky_mat.ground_bottom_color = Color(0.07, 0.16, 0.24)
-		sky_mat.ground_horizon_color = Color(0.54, 0.68, 0.80)
+		sky_mat.ground_bottom_color = Color(0.32, 0.38, 0.40)
+		sky_mat.ground_horizon_color = Color(0.66, 0.76, 0.86)
 		sky_mat.sun_angle_max = 18.0
 		sky_mat.sun_curve = 0.08
 
@@ -37,8 +37,8 @@ func _upgrade_environment_and_sun(root: Node) -> void:
 		env.background_mode = Environment.BG_SKY
 		env.sky = sky
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-		env.ambient_light_sky_contribution = 0.45
-		env.ambient_light_energy = 1.05
+		env.ambient_light_sky_contribution = 0.86
+		env.ambient_light_energy = 1.15
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 		# ACES Filmic HDR + Mobile-Fast Atmospheric Depth Fog (glow off to avoid full-screen blur passes on ES3)
@@ -60,13 +60,22 @@ func _upgrade_environment_and_sun(root: Node) -> void:
 
 	var sun := root.get_node_or_null("DirectionalLight3D") as DirectionalLight3D
 	if sun:
-		sun.light_color = Color(1.0, 0.92, 0.78)
-		sun.light_energy = 1.32
-		sun.light_indirect_energy = 1.0
+		sun.light_color = Color(1.0, 0.94, 0.84)
+		sun.light_energy = 1.18
+		sun.light_indirect_energy = 1.15
 		sun.shadow_enabled = true
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance = 115.0
 		sun.shadow_bias = 0.05
+
+		if not get_node_or_null("SkyFillLight"):
+			var fill := DirectionalLight3D.new()
+			fill.name = "SkyFillLight"
+			fill.light_color = Color(0.84, 0.91, 1.0)
+			fill.light_energy = 0.56
+			fill.shadow_enabled = false
+			fill.rotation_degrees = Vector3(-28.0, sun.rotation_degrees.y + 155.0, 0.0)
+			add_child(fill)
 
 
 func _create_cloud_dome() -> void:
