@@ -54,7 +54,20 @@ var emote_timer: float = 0.0
 var _active_emote: String = ""
 var _emote_idx: int = 0
 var _primary_gun_id: String = "akm"
+var _primary_dmg: float = 28.0
+var _primary_rate: float = 0.105
+var _primary_range: float = 185.0
+var _primary_pose: String = "rifle_cradle"
+var _primary_sfx: String = "fire_ar"
+var _pistol_gun_id: String = "deagle"
+var _pistol_dmg: float = 36.0
+var _pistol_rate: float = 0.22
+var _pistol_range: float = 120.0
+var _pistol_pose: String = "pistol_cup"
+var _pistol_sfx: String = "fire_pistol"
 var _melee_gun_id: String = "katana"
+var _left_ik: SkeletonIK3D = null
+var _footstep_timer: float = 0.0
 var kills: int = 0
 var hitmarker_timer: float = 0.0
 var damage_flash_timer: float = 0.0
@@ -117,6 +130,8 @@ var _bone_ids := {}
 
 func _ready() -> void:
 	TerrainData.ensure_loaded()
+	if has_node("/root/AudioMgr"):
+		get_node("/root/AudioMgr").stop_lobby_bgm()
 	floor_snap_length = 0.85
 	floor_max_angle = 0.96
 	_col_shape = get_node_or_null("CollisionShape3D") as CollisionShape3D
@@ -279,6 +294,7 @@ func _setup_character_and_weapons() -> void:
 		_skel = _find_skeleton(_char_inst)
 		if _skel:
 			_cache_mixamo_bones()
+			_left_ik = CharacterAssembler.setup_left_hand_ik(_skel, _bone_ids)
 		if gs:
 			var st_top: Dictionary = gs.get_style_dict(gs.equipped_top)
 			CharacterAssembler.attach_vfx_aura(_char_inst, str(st_top.get("vfx", "none")))
@@ -317,12 +333,35 @@ func _setup_character_and_weapons() -> void:
 		var eq_id: String = gs.equipped_gun
 		var wspec: Dictionary = gs.WEAPONS.get(eq_id, gs.WEAPONS["akm"])
 		var wslot: String = str(wspec.get("slot", "m4"))
-		if wslot == "m4": _primary_gun_id = eq_id
-		elif wslot == "katana": _melee_gun_id = eq_id
+		if wslot == "m4":
+			_primary_gun_id = eq_id
+		elif wslot == "pistol":
+			_pistol_gun_id = eq_id
+		elif wslot == "katana":
+			_melee_gun_id = eq_id
 		equipped_weapon = wslot
 
-	# 1. Canonical Pistol (Gold Deagle)
-	_pistol_visual = _build_canonical_slot_visual("deagle", gs)
+		var pspec: Dictionary = gs.WEAPONS.get(_pistol_gun_id, gs.WEAPONS["deagle"])
+		_pistol_dmg = float(pspec.get("dmg", 36.0))
+		_pistol_rate = float(pspec.get("rate", 0.22))
+		_pistol_range = float(pspec.get("range", 120.0))
+		_pistol_pose = str(pspec.get("pose", "pistol_cup"))
+		_pistol_sfx = str(pspec.get("sfx", "fire_pistol"))
+		mag_size = int(pspec.get("mag", 12))
+		ammo_mag = mag_size
+
+		var mspec: Dictionary = gs.WEAPONS.get(_primary_gun_id, gs.WEAPONS["akm"])
+		_primary_dmg = float(mspec.get("dmg", 28.0))
+		_primary_rate = float(mspec.get("rate", 0.105))
+		_primary_range = float(mspec.get("range", 185.0))
+		_primary_pose = str(mspec.get("pose", "rifle_cradle"))
+		_primary_sfx = str(mspec.get("sfx", "fire_ar"))
+		m4_mag_size = int(mspec.get("mag", 30))
+		m4_mag = m4_mag_size
+		m4_reserve = m4_mag_size * 3
+
+	# 1. Canonical Sidearm (Deagle / M500 / Mini Uzi)
+	_pistol_visual = _build_canonical_slot_visual(_pistol_gun_id, gs)
 	_weapon_socket.add_child(_pistol_visual)
 
 	# 2. Canonical Primary Weapon (AKM / M4A1 / SCAR / MP40 / P90 / Honey Badger / M24 / Remington / Origin-12)
@@ -669,6 +708,9 @@ func use_medkit() -> void:
 	heal_action = "medkit"
 	heal_duration = 2.0
 	heal_timer = 2.0
+	if has_node("/root/AudioMgr"):
+		get_node("/root/AudioMgr").play_sfx("heal", -2.0)
+	CinematicVFX.spawn_heal_aura_vfx(self, false)
 
 
 func use_drink() -> void:
@@ -686,6 +728,9 @@ func use_drink() -> void:
 	heal_action = "drink"
 	heal_duration = 2.0
 	heal_timer = 2.0
+	if has_node("/root/AudioMgr"):
+		get_node("/root/AudioMgr").play_sfx("heal", -3.0, 0.06)
+	CinematicVFX.spawn_heal_aura_vfx(self, true)
 
 
 func reload_pistol() -> void:
@@ -697,11 +742,15 @@ func reload_pistol() -> void:
 		if m4_mag >= m4_mag_size or m4_reserve <= 0:
 			return
 		reload_timer = 1.45
-		_show_toast("Reloading M4A1...", 1.45)
+		if has_node("/root/AudioMgr"):
+			get_node("/root/AudioMgr").play_sfx("reload", -2.0)
+		_show_toast("Reloading...", 1.45)
 		return
 	if ammo_mag >= mag_size or ammo_reserve <= 0:
 		return
 	reload_timer = 1.3
+	if has_node("/root/AudioMgr"):
+		get_node("/root/AudioMgr").play_sfx("reload", -2.0)
 	_show_toast("Reloading...", 1.3)
 
 
@@ -834,6 +883,8 @@ func throw_grenade() -> void:
 func _spawn_explosion(pos: Vector3) -> void:
 	var world_root := get_tree().current_scene if get_tree().current_scene else get_tree().root
 	CinematicVFX.spawn_explosion_vfx(world_root, pos, 4.6)
+	if has_node("/root/AudioMgr"):
+		get_node("/root/AudioMgr").play_sfx("explosion", 0.0)
 
 	for bot in get_tree().get_nodes_in_group("bots"):
 		if bot is Node3D and not bool(bot.get("is_dead")):
@@ -863,6 +914,10 @@ func deploy_gloo_wall() -> void:
 	var fwd := Vector3(-sin(_yaw), 0.0, -cos(_yaw)).normalized()
 	var pos := global_position + fwd * 3.0
 	pos.y = TerrainData.get_height(pos.x, pos.z)
+	if has_node("/root/AudioMgr"):
+		get_node("/root/AudioMgr").play_sfx("gloo_wall", -1.5)
+	var wr := get_tree().current_scene if get_tree().current_scene else get_tree().root
+	CinematicVFX.spawn_gloo_deploy_vfx(wr, pos)
 
 	var wall := StaticBody3D.new()
 	wall.collision_layer = 1
@@ -1175,6 +1230,8 @@ func fire_pistol() -> void:
 		_fire_cooldown = 0.45
 		melee_timer = 0.45
 		_aim_face_timer = 0.65
+		if has_node("/root/AudioMgr"):
+			get_node("/root/AudioMgr").play_sfx("katana_swing", -1.5)
 		var fwd_dir := -_cam_pivot.global_transform.basis.z
 		fwd_dir.y = 0.0
 		fwd_dir = fwd_dir.normalized()
@@ -1186,6 +1243,10 @@ func fire_pistol() -> void:
 					if bot.has_method("take_damage"):
 						bot.take_damage(56.0, self)
 						hitmarker_timer = 0.22
+						if has_node("/root/AudioMgr"):
+							get_node("/root/AudioMgr").play_sfx("hit_marker", -1.5)
+						var wr_m := get_tree().current_scene if get_tree().current_scene else get_tree().root
+						CinematicVFX.spawn_impact_vfx(wr_m, (bot as Node3D).global_position + Vector3(0.0, 1.15, 0.0), -fwd_dir, true, false)
 		return
 
 	if equipped_weapon != "pistol" and equipped_weapon != "m4":
@@ -1194,18 +1255,24 @@ func fire_pistol() -> void:
 	if reload_timer > 0.0:
 		return
 	var is_rifle := (equipped_weapon == "m4")
+	var base_dmg := _primary_dmg if is_rifle else _pistol_dmg
+	var fire_rate := _primary_rate if is_rifle else _pistol_rate
+	var max_rng := _primary_range if is_rifle else _pistol_range
+	var sfx_key := _primary_sfx if is_rifle else _pistol_sfx
 	if is_rifle:
 		if m4_mag <= 0:
 			reload_pistol()
 			return
 		m4_mag -= 1
-		_fire_cooldown = 0.11
+		_fire_cooldown = fire_rate
 	else:
 		if ammo_mag <= 0:
 			reload_pistol()
 			return
 		ammo_mag -= 1
-		_fire_cooldown = 0.22
+		_fire_cooldown = fire_rate
+	if has_node("/root/AudioMgr"):
+		get_node("/root/AudioMgr").play_sfx(sfx_key, -1.0, 0.05)
 	_recoil_kick = 0.65 if is_rifle else 0.90
 	_muzzle_timer = 0.06
 	_aim_face_timer = 0.28
@@ -1222,64 +1289,53 @@ func fire_pistol() -> void:
 	# Soft Free Fire Aim-Assist within tight 3.5-deg cone when enemy is in crosshair
 	if is_instance_valid(_aim_assist_bot) and not bool(_aim_assist_bot.get("is_dead")):
 		dir = (_aim_assist_point - origin).normalized()
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * 280.0)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * max_rng)
 	query.exclude = [self]
 	var hit := space.intersect_ray(query)
 	if hit.is_empty() and is_instance_valid(_aim_assist_bot) and not bool(_aim_assist_bot.get("is_dead")):
-		# Direct fallback if ray grazed capsule edge inside aim-assist cone
-		hit = {"position": _aim_assist_point, "collider": _aim_assist_bot}
+		hit = {"position": _aim_assist_point, "collider": _aim_assist_bot, "normal": -dir}
 
-	var end_pos: Vector3 = hit["position"] if not hit.is_empty() else (origin + dir * 180.0)
+	var end_pos: Vector3 = hit["position"] if not hit.is_empty() else (origin + dir * max_rng)
 	var hand_height := 1.40 if stance == "stand" else (0.94 if stance == "crouch" else 0.42)
 	var aim_basis := Basis(Vector3.UP, _yaw)
 	var start_pos := global_position + aim_basis * Vector3(0.24, hand_height, -0.58)
-	if is_instance_valid(_muzzle_mesh) and absf(angle_difference(_model_root.rotation.y, _yaw)) < 0.25:
+	var active_vis: Node3D = _m4_visual if is_rifle else _pistol_visual
+	if is_instance_valid(active_vis):
+		var mz_node := active_vis.find_child("Muzzle", true, false) as Node3D
+		if mz_node and mz_node.global_position.distance_to(global_position) < 2.5:
+			start_pos = mz_node.global_position
+			_muzzle_flash.global_position = start_pos
+			_muzzle_mesh.global_position = start_pos
+	elif is_instance_valid(_muzzle_mesh) and absf(angle_difference(_model_root.rotation.y, _yaw)) < 0.25:
 		var mpos := _muzzle_mesh.global_position
 		if mpos.distance_to(global_position) < 2.2:
 			start_pos = mpos
 
-	var dist := start_pos.distance_to(end_pos)
-	if dist > 0.2:
-		var beam := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.035, 0.035, dist)
-		var bmat := StandardMaterial3D.new()
-		bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		bmat.albedo_color = Color(1.0, 0.88, 0.35)
-		beam.mesh = bm
-		beam.material_override = bmat
-		var world_root := get_tree().current_scene if get_tree().current_scene else get_tree().root
-		world_root.add_child(beam)
-		beam.global_position = start_pos.lerp(end_pos, 0.5)
-		beam.look_at(end_pos, Vector3.UP)
-		get_tree().create_timer(0.08).timeout.connect(beam.queue_free)
+	var world_root := get_tree().current_scene if get_tree().current_scene else get_tree().root
+	var tracer_col := Color(1.0, 0.88, 0.35) if sfx_key != "fire_launcher" else Color(1.0, 0.42, 0.15)
+	CinematicVFX.spawn_muzzle_flash_vfx(world_root, start_pos, (end_pos - start_pos).normalized(), tracer_col)
+	if start_pos.distance_to(end_pos) > 0.25:
+		CinematicVFX.spawn_bullet_tracer(world_root, start_pos, end_pos, tracer_col)
 
 	if not hit.is_empty():
 		var col_obj = hit.get("collider")
 		var hit_target := false
+		var is_head := false
 		if col_obj and col_obj.has_method("take_damage"):
 			var is_bot: bool = (col_obj is Node) and (col_obj as Node).is_in_group("bots")
-			var is_head: bool = is_bot and (end_pos.y > (col_obj as Node3D).global_position.y + 1.25)
-			var base_dmg := 26.0 if is_rifle else 36.0
-			var dmg := (44.0 if is_rifle else 62.0) if is_head else base_dmg
+			is_head = is_bot and (end_pos.y > (col_obj as Node3D).global_position.y + 1.25)
+			var dmg := base_dmg * (1.85 if is_head else 1.0)
 			col_obj.take_damage(dmg, self)
-			hitmarker_timer = 0.22
+			hitmarker_timer = 0.24
 			hit_target = true
+			if has_node("/root/AudioMgr"):
+				get_node("/root/AudioMgr").play_sfx("headshot" if is_head else "hit_marker", 0.0 if is_head else -2.0)
 			if is_head:
 				_show_toast("HEADSHOT! (-%d)" % int(dmg), 0.9)
-		var spark := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.20 if hit_target else 0.16
-		sm.height = 0.40 if hit_target else 0.32
-		var smat := StandardMaterial3D.new()
-		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		smat.albedo_color = Color(1.0, 0.18, 0.15) if hit_target else Color(1.0, 0.45, 0.12)
-		spark.mesh = sm
-		spark.material_override = smat
-		var world_root2 := get_tree().current_scene if get_tree().current_scene else get_tree().root
-		world_root2.add_child(spark)
-		spark.global_position = end_pos
-		get_tree().create_timer(0.22).timeout.connect(spark.queue_free)
+		var hit_nrm: Vector3 = hit.get("normal", Vector3.UP)
+		CinematicVFX.spawn_impact_vfx(world_root, end_pos, hit_nrm, hit_target, is_head)
+		if _primary_sfx == "fire_launcher" and is_rifle:
+			_spawn_explosion(end_pos)
 
 	if is_rifle and m4_mag == 0 and m4_reserve > 0:
 		reload_pistol()
@@ -1556,6 +1612,33 @@ func _physics_process(delta: float) -> void:
 
 	var in_air_now := (not is_on_floor()) and (global_position.y > floor_h + 0.65 or velocity.y > 1.5)
 	_update_character_animation(wish_dir, move_ratio, is_sprinting, in_air_now)
+
+	# Runtime Dual-Socket LeftHandIK lock + footstep SFX/dust
+	if is_instance_valid(_left_ik) and is_instance_valid(_skel):
+		var act_vis: Node3D = _m4_visual if equipped_weapon == "m4" else (_pistol_visual if equipped_weapon == "pistol" else null)
+		var p_style := _primary_pose if equipped_weapon == "m4" else _pistol_pose
+		var want_ik := (
+			drop_phase == "landed" and not is_driving and
+			reload_timer <= 0.0 and melee_timer <= 0.0 and
+			heal_action == "" and emote_timer <= 0.0 and
+			(equipped_weapon == "m4" or equipped_weapon == "pistol")
+		)
+		var w_ik := 1.0 if want_ik else 0.0
+		if equipped_weapon == "pistol" and _pistol_pose == "one_hand_aim" and not is_ads and _aim_face_timer <= 0.0:
+			w_ik = 0.0
+		CharacterAssembler.update_left_hand_ik(_left_ik, _skel, act_vis, p_style, w_ik, delta)
+
+	if drop_phase == "landed" and not is_driving and not in_air_now and move_ratio > 0.18:
+		_footstep_timer -= delta
+		if _footstep_timer <= 0.0:
+			_footstep_timer = 0.28 if is_sprinting else (0.42 if stance == "stand" else 0.54)
+			if has_node("/root/AudioMgr"):
+				get_node("/root/AudioMgr").play_sfx("footstep", -11.0 if stance != "stand" else -7.5, 0.10)
+			if is_sprinting:
+				var wr_f := get_tree().current_scene if get_tree().current_scene else get_tree().root
+				CinematicVFX.spawn_foot_dust(wr_f, global_position)
+	else:
+		_footstep_timer = minf(_footstep_timer, 0.12)
 
 	var cam_pos := _camera.global_position
 	var cam_floor := TerrainData.get_height(cam_pos.x, cam_pos.z) + 0.45

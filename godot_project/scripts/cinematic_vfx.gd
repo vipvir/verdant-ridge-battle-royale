@@ -330,3 +330,216 @@ static func create_fire_smoke_plume(parent_node: Node3D, local_pos: Vector3, int
 		holder.add_child(fl)
 
 	return holder
+
+
+static func spawn_muzzle_flash_vfx(world_root: Node, pos: Vector3, fwd: Vector3, col: Color = Color(1.0, 0.78, 0.25)) -> void:
+	var root := Node3D.new()
+	world_root.add_child(root)
+	root.global_position = pos
+	if fwd.length_squared() > 0.001:
+		root.look_at(pos + fwd.normalized(), Vector3.UP)
+
+	var star := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.04, 0.04, 0.26)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.95)
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 3.2
+	star.mesh = bm
+	star.material_override = mat
+	root.add_child(star)
+
+	var cross := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.22, 0.045, 0.04)
+	cross.mesh = cm
+	cross.material_override = mat
+	cross.position.z = -0.04
+	root.add_child(cross)
+
+	var cross2 := MeshInstance3D.new()
+	var cm2 := BoxMesh.new()
+	cm2.size = Vector3(0.045, 0.22, 0.04)
+	cross2.mesh = cm2
+	cross2.material_override = mat
+	cross2.position.z = -0.04
+	root.add_child(cross2)
+
+	var smoke := CPUParticles3D.new()
+	smoke.one_shot = true
+	smoke.explosiveness = 0.9
+	smoke.amount = 6
+	smoke.lifetime = 0.28
+	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	smoke.direction = Vector3(0, 0.25, -1).normalized()
+	smoke.spread = 28.0
+	smoke.initial_velocity_min = 1.5
+	smoke.initial_velocity_max = 3.4
+	smoke.gravity = Vector3(0, 0.9, 0)
+	var sm := SphereMesh.new()
+	sm.radius = 0.045
+	sm.height = 0.09
+	sm.radial_segments = 6
+	sm.rings = 3
+	var smat := StandardMaterial3D.new()
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.albedo_color = Color(0.75, 0.78, 0.82, 0.45)
+	sm.material = smat
+	smoke.mesh = sm
+	smoke.emitting = true
+	root.add_child(smoke)
+
+	world_root.get_tree().create_timer(0.07).timeout.connect(func():
+		if is_instance_valid(star): star.visible = false
+		if is_instance_valid(cross): cross.visible = false
+		if is_instance_valid(cross2): cross2.visible = false
+	)
+	world_root.get_tree().create_timer(0.38).timeout.connect(root.queue_free)
+
+
+static func spawn_bullet_tracer(world_root: Node, start_pos: Vector3, end_pos: Vector3, col: Color = Color(1.0, 0.88, 0.35)) -> void:
+	var dist := start_pos.distance_to(end_pos)
+	if dist < 0.2:
+		return
+	var beam := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.028, 0.028, dist)
+	var bmat := StandardMaterial3D.new()
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.albedo_color = Color(col.r, col.g, col.b, 0.90)
+	bmat.emission_enabled = true
+	bmat.emission = col
+	bmat.emission_energy_multiplier = 2.6
+	beam.mesh = bm
+	beam.material_override = bmat
+	world_root.add_child(beam)
+	beam.global_position = start_pos.lerp(end_pos, 0.5)
+	beam.look_at(end_pos, Vector3.UP)
+	var tw := world_root.create_tween()
+	tw.tween_property(bmat, "albedo_color:a", 0.0, 0.09)
+	world_root.get_tree().create_timer(0.10).timeout.connect(beam.queue_free)
+
+
+static func spawn_impact_vfx(world_root: Node, pos: Vector3, normal: Vector3, is_flesh: bool, is_headshot: bool = false) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.amount = 14 if is_headshot else 9
+	p.lifetime = 0.32 if is_flesh else 0.26
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var dir := normal.normalized() if normal.length_squared() > 0.01 else Vector3.UP
+	p.direction = dir
+	p.spread = 58.0
+	p.initial_velocity_min = 2.5
+	p.initial_velocity_max = 6.5 if is_headshot else 4.8
+	p.gravity = Vector3(0, -11.0, 0)
+	var qm := BoxMesh.new()
+	qm.size = Vector3(0.06, 0.06, 0.06)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if is_headshot:
+		mat.albedo_color = Color(1.0, 0.85, 0.18)
+		mat.emission_enabled = true
+		mat.emission = Color(1.0, 0.72, 0.10)
+		mat.emission_energy_multiplier = 2.8
+	elif is_flesh:
+		mat.albedo_color = Color(0.92, 0.08, 0.10)
+		mat.emission_enabled = true
+		mat.emission = Color(0.75, 0.05, 0.06)
+		mat.emission_energy_multiplier = 1.4
+	else:
+		mat.albedo_color = Color(0.85, 0.76, 0.56)
+	qm.material = mat
+	p.mesh = qm
+	p.emitting = true
+	world_root.add_child(p)
+	p.global_position = pos
+	world_root.get_tree().create_timer(0.45).timeout.connect(p.queue_free)
+
+
+static func spawn_gloo_deploy_vfx(world_root: Node, pos: Vector3) -> void:
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.5
+	tm.outer_radius = 0.85
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.25, 0.88, 1.0, 0.85)
+	mat.emission_enabled = true
+	mat.emission = Color(0.20, 0.85, 1.0)
+	mat.emission_energy_multiplier = 2.5
+	ring.mesh = tm
+	ring.material_override = mat
+	world_root.add_child(ring)
+	ring.global_position = pos + Vector3(0.0, 0.2, 0.0)
+	var tw := world_root.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(3.2, 1.0, 3.2), 0.32)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.34)
+	world_root.get_tree().create_timer(0.38).timeout.connect(ring.queue_free)
+
+
+static func spawn_heal_aura_vfx(parent_node: Node3D, is_drink: bool) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.amount = 16
+	p.lifetime = 0.75
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(0.35, 0.15, 0.35)
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 22.0
+	p.initial_velocity_min = 1.4
+	p.initial_velocity_max = 2.6
+	p.gravity = Vector3(0, 0.4, 0)
+	var qm := BoxMesh.new()
+	qm.size = Vector3(0.055, 0.055, 0.055)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var col := Color(0.22, 0.92, 1.0) if is_drink else Color(0.25, 1.0, 0.45)
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.2
+	qm.material = mat
+	p.mesh = qm
+	p.emitting = true
+	parent_node.add_child(p)
+	p.position = Vector3(0.0, 0.35, 0.0)
+	parent_node.get_tree().create_timer(1.1).timeout.connect(p.queue_free)
+
+
+static func spawn_foot_dust(world_root: Node, pos: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.85
+	p.amount = 4
+	p.lifetime = 0.30
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 50.0
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.5
+	p.gravity = Vector3(0, -1.2, 0)
+	var sm := SphereMesh.new()
+	sm.radius = 0.08
+	sm.height = 0.16
+	sm.radial_segments = 5
+	sm.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.65, 0.60, 0.48, 0.42)
+	sm.material = mat
+	p.mesh = sm
+	p.emitting = true
+	world_root.add_child(p)
+	p.global_position = pos + Vector3(0.0, 0.06, 0.0)
+	world_root.get_tree().create_timer(0.40).timeout.connect(p.queue_free)

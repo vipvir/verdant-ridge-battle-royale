@@ -727,7 +727,13 @@ func _process(delta: float) -> void:
 	elif _player.reload_timer > 0.0:
 		_cast_panel.visible = true
 		var r_dur := 1.45 if _player.equipped_weapon == "m4" else 1.3
-		_cast_lbl.text = "Reloading %s... %.1fs" % ["M4A1" if _player.equipped_weapon == "m4" else "Desert Eagle", _player.reload_timer]
+		var r_name := "Primary" if _player.equipped_weapon == "m4" else "Sidearm"
+		var r_gs := get_node_or_null("/root/GameState")
+		if r_gs:
+			var rg := str(_player.get("_primary_gun_id")) if _player.equipped_weapon == "m4" else str(_player.get("_pistol_gun_id"))
+			if rg in r_gs.WEAPONS:
+				r_name = str(r_gs.WEAPONS[rg]["name"])
+		_cast_lbl.text = "Reloading %s... %.1fs" % [r_name, _player.reload_timer]
 		_cast_bar.value = 100.0 * (1.0 - _player.reload_timer / r_dur)
 	else:
 		_cast_panel.visible = false
@@ -834,14 +840,17 @@ func _process(delta: float) -> void:
 
 	# Weapon Cards
 	var gs := get_node_or_null("/root/GameState")
+	var sgun_name := "DEAGLE"
 	var pgun_name := "AKM"
 	var mgun_name := "KATANA"
 	if gs and _player:
+		var sg := str(_player.get("_pistol_gun_id"))
 		var pg := str(_player.get("_primary_gun_id"))
 		var mg := str(_player.get("_melee_gun_id"))
+		if sg in gs.WEAPONS: sgun_name = str(gs.WEAPONS[sg]["name"]).to_upper()
 		if pg in gs.WEAPONS: pgun_name = str(gs.WEAPONS[pg]["name"]).split(" ")[0].to_upper()
 		if mg in gs.WEAPONS: mgun_name = "PAN" if mg == "pan" else "KATANA"
-	_slot_pistol_btn.text = "[2] DEAGLE\n%d / %d" % [_player.ammo_mag, _player.ammo_reserve]
+	_slot_pistol_btn.text = "[2] %s\n%d / %d" % [sgun_name, _player.ammo_mag, _player.ammo_reserve]
 	if _slot_m4_btn:
 		_slot_m4_btn.text = "[3] %s\n%d / %d" % [pgun_name, int(_player.get("m4_mag")), int(_player.get("m4_reserve"))]
 	if _slot_katana_btn:

@@ -295,8 +295,8 @@ static func tint_weapon_node(node: Node3D, accent: Color, glow: Color, strength:
 
 
 const WEAPON_GRIP_SPECS := {
-	"rifle":   {"rot": Vector3(0.0, 0.0, -3.0),     "pivot": Vector3(-0.004, -0.013, 0.008),  "offset": Vector3(-0.005, 0.072, 0.024), "sc": 1.04},
-	"pistol":  {"rot": Vector3(0.0, 0.0, 0.0),      "pivot": Vector3.ZERO,                    "offset": Vector3(0.0, 0.072, 0.024),    "sc": 1.00},
+	"rifle":   {"rot": Vector3(0.0, 0.0, -3.0),     "pivot": Vector3.ZERO,                    "offset": Vector3(0.002, 0.098, 0.026),  "sc": 1.00},
+	"pistol":  {"rot": Vector3(0.0, 0.0, 0.0),      "pivot": Vector3.ZERO,                    "offset": Vector3(0.002, 0.095, 0.026),  "sc": 1.00},
 	"katana":  {"rot": Vector3(0.0, 180.0, -68.0),  "pivot": Vector3(0.0, -0.052, 0.0),       "offset": Vector3(-0.004, 0.072, 0.024), "sc": 1.0},
 	"pan":     {"rot": Vector3(0.0, 55.6, 0.0),     "pivot": Vector3(-0.015, -0.015, -0.140), "offset": Vector3(-0.004, 0.072, 0.024), "sc": 0.86},
 	"medkit":  {"rot": Vector3(-90.0, 0.0, 0.0),    "pivot": Vector3(-0.055, 0.128, 0.0),     "offset": Vector3(-0.004, 0.072, 0.024), "sc": 0.78},
@@ -315,12 +315,83 @@ static func get_grip_transform(grip_key: String) -> Transform3D:
 	return Transform3D(b.scaled(Vector3.ONE * sc), off - b * (piv * sc))
 
 
+static func setup_left_hand_ik(skel: Skeleton3D, bone_ids: Dictionary) -> SkeletonIK3D:
+	## Runtime Free Fire/PUBG style Two-Bone Left-Hand IK pinning LeftHand onto weapon's LeftHandIK socket.
+	if not skel or not ("leftarm" in bone_ids) or not ("lefthand" in bone_ids):
+		return null
+	var ik := SkeletonIK3D.new()
+	ik.name = "LeftHandIKSolver"
+	ik.root_bone = skel.get_bone_name(bone_ids["leftarm"])
+	ik.tip_bone = skel.get_bone_name(bone_ids["lefthand"])
+	ik.use_magnet = true
+	ik.magnet = Vector3(0.42, -0.82, -0.25)
+	ik.override_tip_basis = true
+	ik.interpolation = 0.0
+	skel.add_child(ik)
+	ik.start()
+	return ik
+
+
+static func update_left_hand_ik(ik: SkeletonIK3D, skel: Skeleton3D, weapon_visual: Node3D, pose_style: String, target_weight: float, delta: float) -> void:
+	if not is_instance_valid(ik) or not is_instance_valid(skel):
+		return
+	var w := clampf(target_weight, 0.0, 1.0)
+	var sock: Node3D = null
+	if is_instance_valid(weapon_visual) and weapon_visual.visible:
+		sock = weapon_visual.find_child("LeftHandIK", true, false) as Node3D
+	if not sock or pose_style in ["katana", "pan", "none", ""]:
+		ik.interpolation = lerpf(ik.interpolation, 0.0, minf(1.0, delta * 14.0))
+		return
+
+	# Weapon canonical basis in world space (+Y=muzzle, +X=up, +Z=char_left)
+	var wb: Basis = weapon_visual.global_transform.basis
+	if weapon_visual.get_child_count() > 0 and weapon_visual.get_child(0) is Node3D:
+		wb = (weapon_visual.get_child(0) as Node3D).global_transform.basis
+	var gun_up := wb.x.normalized()
+	var gun_fwd := wb.y.normalized()
+	var gun_side := wb.z.normalized()
+
+	var lh_palm: Vector3
+	var thumb_w: Vector3
+	var palm_center: Vector3
+	var palm_dist := 0.094
+	var palm_in := 0.018
+	if pose_style == "vertical_foregrip":
+		lh_palm = (-gun_side * 0.94 + gun_up * 0.30).normalized()
+		thumb_w = gun_up
+		palm_center = sock.global_position
+		palm_dist = 0.096
+		palm_in = 0.026
+	elif pose_style == "pistol_cup":
+		lh_palm = (gun_up * 0.70 - gun_side * 0.68).normalized()
+		thumb_w = gun_fwd
+		palm_center = sock.global_position - gun_up * 0.006
+		palm_dist = 0.092
+		palm_in = 0.022
+	else:
+		lh_palm = (gun_up * 0.95 - gun_side * 0.30).normalized()
+		thumb_w = gun_fwd
+		palm_center = sock.global_position + gun_up * 0.002
+
+	var az := lh_palm.normalized()
+	var ax := (-thumb_w).normalized()
+	var lh_fwd := az.cross(ax).normalized()
+	var lh_up := lh_fwd.cross(az).normalized()
+	var H_wrist := palm_center - lh_fwd * palm_dist - lh_palm * palm_in
+
+	var world_xf := Transform3D(Basis(lh_up, lh_fwd, az).orthonormalized(), H_wrist)
+	ik.target = skel.global_transform.affine_inverse() * world_xf
+	ik.interpolation = lerpf(ik.interpolation, w, minf(1.0, delta * 18.0))
+
+
 static func build_equipped_weapon_visual(gun_id: String, gs: Node) -> Node3D:
-	## ONE SINGLE CANONICAL WEAPON SOCKET calibrated per weapon palm grip!
+	## Dual-Socket Weapon Builder calibrated per weapon palm grip + LeftHandIK + Muzzle!
 	var spec: Dictionary = gs.WEAPONS.get(gun_id, gs.WEAPONS["akm"])
 	var skin: Dictionary = gs.WEAPON_SKINS.get(gs.equipped_gun_skin, gs.WEAPON_SKINS["classic"])
 	var root := Node3D.new()
 	root.name = "EquippedWeaponVisual"
+	root.set_meta("pose", str(spec.get("pose", "rifle_cradle")))
+	root.set_meta("gun_id", gun_id)
 	var packed := load(spec["glb"]) as PackedScene
 	if not packed:
 		return root

@@ -5,6 +5,7 @@ extends Control
 
 var _mode: String = "lobby"      # "lobby" or "vault"
 var _vault_tab: String = "top"   # "top", "head", "pants", "shoes", "guns", "chars", "anim"
+var _weapon_cat: String = "ALL"  # "ALL", "AR", "SMG", "SG", "SR", "SIDEARM", "MELEE", "SKINS"
 
 var _bg_rect: TextureRect
 var _tex_lobby_bg: Texture2D
@@ -15,6 +16,9 @@ var _viewport: SubViewport
 var _stage_root: Node3D
 var _hero_pivot: Node3D
 var _hero_model: Node3D
+var _hero_skel: Skeleton3D = null
+var _left_ik: SkeletonIK3D = null
+var _equipped_weapon_vis: Node3D = null
 var _pet_node: Node3D
 var _cam_3d: Camera3D
 var _anim_player: AnimationPlayer = null
@@ -26,6 +30,9 @@ var _lobby_layer: Control
 var _vault_layer: Control
 var _gold_lbl: Label
 var _diam_lbl: Label
+var _mode_btn: Button
+var _weapon_filter_row: HBoxContainer
+var _grid_panel: PanelContainer
 var _bundle_title_lbl: Label
 var _bundle_desc_lbl: Label
 var _bundle_bar: ColorRect
@@ -35,6 +42,7 @@ var _toast_timer: float = 0.0
 var _grid_container: GridContainer
 var _slot_btns: Dictionary = {}
 var _left_cat_btns: Dictionary = {}
+var _weapon_cat_btns: Dictionary = {}
 
 var _dragging: bool = false
 var _hero_yaw: float = 0.14
@@ -62,6 +70,8 @@ func _ready() -> void:
 	_build_vault_ui()
 	_rebuild_3d_hero_and_pet()
 	_set_mode("lobby")
+	if has_node("/root/AudioMgr"):
+		get_node("/root/AudioMgr").play_lobby_bgm()
 
 
 func _process(delta: float) -> void:
@@ -73,6 +83,14 @@ func _process(delta: float) -> void:
 		if _vault_tab == "vehicles" and _mode == "vault" and not _dragging:
 			_hero_yaw += delta * 0.45
 		_hero_pivot.rotation.y = lerp_angle(_hero_pivot.rotation.y, _hero_yaw, minf(1.0, delta * 12.0))
+	if is_instance_valid(_left_ik) and is_instance_valid(_hero_skel) and is_instance_valid(_hero_model) and _hero_model.visible:
+		var gspec: Dictionary = _gs().WEAPONS.get(_gs().equipped_gun, _gs().WEAPONS["akm"])
+		var gslot: String = str(gspec.get("slot", "m4"))
+		var gpose: String = str(gspec.get("pose", "rifle_cradle"))
+		var w_visible: bool = is_instance_valid(_weapon_socket) and _weapon_socket.visible
+		var anim_blocks: bool = _hero_anim_override.begins_with("emote_") or _hero_anim_override.begins_with("katana") or _hero_anim_override == "medkit_heal" or _hero_anim_override == "drink_heal"
+		var w_target: float = 1.0 if (w_visible and not anim_blocks and (gslot == "m4" or gslot == "pistol")) else 0.0
+		CharacterAssembler.update_left_hand_ik(_left_ik, _hero_skel, _equipped_weapon_vis, gpose, w_target, delta)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -107,7 +125,11 @@ func _make_btn(text: String, min_sz: Vector2, bg: Color, border: Color, cb: Call
 	b.add_theme_stylebox_override("normal", _style_box(bg, border, bw, 6))
 	b.add_theme_stylebox_override("hover", _style_box(bg.lightened(0.12), border.lightened(0.15), bw, 6))
 	b.add_theme_stylebox_override("pressed", _style_box(bg.darkened(0.15), Color.WHITE, bw, 6))
-	b.pressed.connect(cb)
+	b.pressed.connect(func():
+		if has_node("/root/AudioMgr"):
+			get_node("/root/AudioMgr").play_sfx("ui_click", -7.0, 0.05)
+		cb.call()
+	)
 	return b
 
 
@@ -190,18 +212,18 @@ func _build_backdrop_and_3d_stage() -> void:
 	_hero_pivot = Node3D.new()
 	_stage_root.add_child(_hero_pivot)
 
-	# Glowing Floor Turntable Shadow + Neon Ring
+	# Glowing Floor Turntable Shadow + Free Fire Crimson-Gold Ring
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
-	torus.inner_radius = 0.60
-	torus.outer_radius = 0.66
+	torus.inner_radius = 0.62
+	torus.outer_radius = 0.69
 	var rmat := StandardMaterial3D.new()
 	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rmat.albedo_color = Color(0.68, 0.35, 1.0, 0.72)
+	rmat.albedo_color = Color(0.95, 0.22, 0.20, 0.82)
 	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	ring.mesh = torus
 	ring.material_override = rmat
-	ring.position.y = 0.01
+	ring.position.y = 0.015
 	_pedestal_ring = ring
 	_hero_pivot.add_child(ring)
 
@@ -210,6 +232,9 @@ func _rebuild_3d_hero_and_pet() -> void:
 	if is_instance_valid(_hero_model):
 		_hero_model.queue_free()
 		_hero_model = null
+	_hero_skel = null
+	_left_ik = null
+	_equipped_weapon_vis = null
 	if is_instance_valid(_pet_node):
 		_pet_node.queue_free()
 		_pet_node = null
@@ -228,6 +253,8 @@ func _rebuild_3d_hero_and_pet() -> void:
 
 		var skel := CharacterAssembler.find_skeleton(_hero_model)
 		var bids := CharacterAssembler.cache_bones(skel)
+		_hero_skel = skel
+		_left_ik = CharacterAssembler.setup_left_hand_ik(skel, bids)
 		CharacterAssembler.attach_headgear(skel, bids, _gs().equipped_head, _gs())
 		CharacterAssembler.attach_backgear(skel, bids, _gs().equipped_back, _gs())
 		CharacterAssembler.attach_jacket_3d(skel, bids, _gs().equipped_jacket_3d, _gs())
@@ -242,6 +269,7 @@ func _rebuild_3d_hero_and_pet() -> void:
 			_weapon_socket = Node3D.new()
 			attach.add_child(_weapon_socket)
 			var w_vis := CharacterAssembler.build_equipped_weapon_visual(_gs().equipped_gun, _gs())
+			_equipped_weapon_vis = w_vis
 			_weapon_socket.add_child(w_vis)
 			call_deferred("_calibrate_lobby_weapon_socket", attach, _weapon_socket)
 
@@ -427,123 +455,144 @@ func _build_lobby_ui() -> void:
 	_lobby_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_lobby_layer)
 
-	# Top-Right Utility Row
+	# Top-Right Utility Row + Brand Strip
 	var util := HBoxContainer.new()
 	util.anchor_left = 1.0; util.anchor_right = 1.0
-	util.offset_left = -220; util.offset_right = -18; util.offset_top = 12
+	util.offset_left = -290; util.offset_right = -16; util.offset_top = 10
 	util.add_theme_constant_override("separation", 6)
 	_lobby_layer.add_child(util)
-	for lbl in ["SQUAD", "MAIL", "SET", "5G"]:
-		util.add_child(_make_btn(lbl, Vector2(46, 32), Color(0.08, 0.11, 0.16, 0.88), Color(0.35, 0.48, 0.65),
-			func(): _show_toast("DHAKA SERVER ONLINE (28ms)"), 11, Color(0.85, 0.92, 1.0)))
+	for lbl in ["SQUAD", "MAIL", "SET", "SFX", "5G"]:
+		var u_lbl: String = lbl
+		util.add_child(_make_btn(u_lbl, Vector2(50, 32), Color(0.08, 0.11, 0.16, 0.88), Color(0.35, 0.48, 0.65),
+			func():
+				if u_lbl == "SFX" and has_node("/root/AudioMgr"):
+					var am := get_node("/root/AudioMgr")
+					am.muted = not am.muted
+					if am.muted: am.stop_lobby_bgm()
+					else: am.play_lobby_bgm()
+					_show_toast("SOUND: %s" % ("MUTED" if am.muted else "ON"))
+				else:
+					_show_toast("DHAKA SERVER ONLINE (28ms)"), 11, Color(0.88, 0.94, 1.0)))
 
-	# Brand Logo Left below Header
-	var logo := VBoxContainer.new()
-	logo.position = Vector2(20, 68)
-	logo.add_theme_constant_override("separation", -4)
-	_lobby_layer.add_child(logo)
-	var t1 := Label.new()
-	t1.text = "DHAKA"
-	t1.add_theme_font_size_override("font_size", 36)
-	t1.add_theme_color_override("font_color", Color.WHITE)
-	logo.add_child(t1)
-	var t2 := Label.new()
-	t2.text = "LAST SURVIVOR"
-	t2.add_theme_font_size_override("font_size", 24)
-	t2.add_theme_color_override("font_color", Color(0.98, 0.18, 0.22))
-	logo.add_child(t2)
-	var t3 := Label.new()
-	t3.text = "SURVIVE  •  FIGHT  •  REBUILD"
-	t3.add_theme_font_size_override("font_size", 10)
-	t3.add_theme_color_override("font_color", Color(0.82, 0.86, 0.94))
-	logo.add_child(t3)
+	# Top-Left Featured Banner Strip under Profile Bar (Free Fire EVO VAULT + SKIN + 2+2)
+	var promo := HBoxContainer.new()
+	promo.position = Vector2(18, 62)
+	promo.add_theme_constant_override("separation", 8)
+	_lobby_layer.add_child(promo)
 
-	# Left Rail Buttons
+	promo.add_child(_make_btn("EVO VAULT\n43 GUNS READY", Vector2(150, 52),
+		Color(0.11, 0.07, 0.18, 0.92), Color(0.95, 0.28, 0.35),
+		func(): _open_vault_tab("guns"), 12, Color(1.0, 0.88, 0.38), 2))
+	promo.add_child(_make_btn("SKIN\nBUNDLES", Vector2(72, 52),
+		Color(0.08, 0.12, 0.20, 0.90), Color(0.38, 0.80, 1.0),
+		func(): _open_vault_tab("top"), 11, Color(0.86, 0.95, 1.0), 1))
+	promo.add_child(_make_btn("HERO\n2 + 2", Vector2(68, 52),
+		Color(0.16, 0.10, 0.06, 0.90), Color(0.96, 0.72, 0.18),
+		func(): _open_vault_tab("chars"), 11, Color(1.0, 0.88, 0.42), 1))
+
+	# Top-Center News / Server Pill
+	var top_pill := _make_btn("DHAKA LAST SURVIVOR  •  BR SEASON 1", Vector2(280, 26),
+		Color(0.05, 0.08, 0.13, 0.86), Color(0.92, 0.68, 0.18, 0.75),
+		func(): _show_toast("43 FREE FIRE GUNS + DUAL-SOCKET IK ACTIVE"), 11, Color(1.0, 0.88, 0.35), 1)
+	top_pill.anchor_left = 0.5; top_pill.anchor_right = 0.5
+	top_pill.offset_left = -140; top_pill.offset_right = 140; top_pill.offset_top = 62; top_pill.offset_bottom = 88
+	_lobby_layer.add_child(top_pill)
+
+	# Left Vertical Free Fire Rail (STORE / LUCK ROYALE / BOOYAH PASS / MISSIONS / EVENTS)
 	var nav := VBoxContainer.new()
-	nav.position = Vector2(20, 152)
-	nav.add_theme_constant_override("separation", 6)
+	nav.position = Vector2(18, 128)
+	nav.add_theme_constant_override("separation", 7)
 	_lobby_layer.add_child(nav)
 
 	var rail := [
-		["PLAY",        true,  func(): _start_match()],
-		["STORE",       false, func(): _open_vault_tab("top")],
-		["LUCK ROYALE", false, func(): _open_vault_tab("top")],
-		["CHARACTER",   false, func(): _open_vault_tab("chars")],
-		["VAULT",       false, func(): _open_vault_tab("top")],
-		["PET",         false, func(): _toggle_pet()],
-		["WEAPON",      false, func(): _open_vault_tab("guns")],
-		["CRAFT",       false, func(): _open_vault_tab("head")],
-		["RANK",        false, func(): _show_toast("SEASON RANK: HEROIC TOP 2% - DHAKA")],
+		["STORE",       Color(0.95, 0.72, 0.16), func(): _open_vault_tab("top")],
+		["LUCK ROYALE", Color(0.98, 0.36, 0.48), func(): _open_vault_tab("guns")],
+		["BOOYAH PASS", Color(0.42, 0.84, 1.00), func(): _open_vault_tab("jacket_3d")],
+		["MISSIONS",    Color(0.48, 0.94, 0.55), func(): _show_toast("DAILY MISSION: ELIMINATE 5 BOTS IN TRAINING YARD")],
+		["EVENTS",      Color(0.84, 0.52, 1.00), func():
+			_gs().gold_coins += 1000
+			_gold_lbl.text = "  GOLD  %s" % _fmt_num(_gs().gold_coins)
+			_show_toast("EVENT REWARD: +1,000 GOLD CLAIMED!")],
 	]
 	for item in rail:
-		var lbl: String = item[0]
-		var gold: bool = item[1]
-		var cb: Callable = item[2]
-		if gold:
-			nav.add_child(_make_btn("  ▶  " + lbl, Vector2(182, 42), Color(0.96, 0.72, 0.14), Color(1.0, 0.92, 0.55), cb, 16, Color(0.08, 0.06, 0.02), 2))
-		else:
-			nav.add_child(_make_btn("  " + lbl, Vector2(174, 38), Color(0.07, 0.10, 0.15, 0.86), Color(0.32, 0.44, 0.60, 0.7), cb, 13, Color(0.92, 0.95, 1.0)))
+		var rlbl: String = item[0]
+		var rcol: Color = item[1]
+		var rcb: Callable = item[2]
+		nav.add_child(_make_btn("  " + rlbl, Vector2(162, 42),
+			Color(0.06, 0.09, 0.14, 0.88), rcol.darkened(0.25), rcb, 13, Color(0.95, 0.97, 1.0), 2))
 
-	# Bottom-Left World Chat Pill
+	# Bottom-Left World Chat Strip
 	var chat := PanelContainer.new()
 	chat.anchor_top = 1.0; chat.anchor_bottom = 1.0
-	chat.offset_left = 20; chat.offset_right = 265; chat.offset_top = -102; chat.offset_bottom = -68
-	chat.add_theme_stylebox_override("panel", _style_box(Color(0.06, 0.09, 0.13, 0.86), Color(0.34, 0.48, 0.65), 1, 6))
+	chat.offset_left = 18; chat.offset_right = 330; chat.offset_top = -104; chat.offset_bottom = -70
+	chat.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.08, 0.13, 0.84), Color(0.32, 0.45, 0.62), 1, 6))
 	_lobby_layer.add_child(chat)
 	var clbl := Label.new()
-	clbl.text = "  [World] RAKIB_HU: Team Invite"
+	clbl.text = "  [World] %s: Ready for BR-Ranked Drop!" % _gs().player_name
 	clbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	clbl.add_theme_font_size_override("font_size", 12)
+	clbl.add_theme_font_size_override("font_size", 11)
 	chat.add_child(clbl)
 
-	# Right-Top Event + Daily Rewards
+	# Bottom-Left Free Fire Horizontal Dock: VAULT | WEAPON | PRESET | LAB | VEHICLES | EMOTES
+	var dock := HBoxContainer.new()
+	dock.anchor_top = 1.0; dock.anchor_bottom = 1.0
+	dock.offset_left = 18; dock.offset_right = 670; dock.offset_top = -62; dock.offset_bottom = -16
+	dock.add_theme_constant_override("separation", 6)
+	_lobby_layer.add_child(dock)
+
+	var dock_items := [
+		["VAULT",    func(): _open_vault_tab("top")],
+		["WEAPON",   func(): _open_vault_tab("guns")],
+		["PRESET",   func(): _open_vault_tab("chars")],
+		["LAB",      func(): _open_vault_tab("head")],
+		["VEHICLES", func(): _open_vault_tab("vehicles")],
+		["EMOTES",   func(): _open_vault_tab("anim")],
+	]
+	for di in dock_items:
+		dock.add_child(_make_btn(di[0], Vector2(102, 44),
+			Color(0.07, 0.10, 0.15, 0.90), Color(0.36, 0.48, 0.65, 0.80), di[1], 12, Color.WHITE, 1))
+
+	# Right-Top Pet + Daily Event Cards
 	var right_top := VBoxContainer.new()
 	right_top.anchor_left = 1.0; right_top.anchor_right = 1.0
-	right_top.offset_left = -225; right_top.offset_right = -18; right_top.offset_top = 74
-	right_top.add_theme_constant_override("separation", 10)
+	right_top.offset_left = -220; right_top.offset_right = -16; right_top.offset_top = 56
+	right_top.add_theme_constant_override("separation", 8)
 	_lobby_layer.add_child(right_top)
 
-	var ev_btn := _make_btn("12-31 DEC | 14d 07h\nBANGLADESH\nSURVIVAL EVENT", Vector2(205, 76),
+	right_top.add_child(_make_btn("BANGLADESH EVENT\nDAILY +1,000 GOLD", Vector2(204, 58),
 		Color(0.07, 0.11, 0.18, 0.90), Color(0.35, 0.65, 0.95),
-		func(): _show_toast("BANGLADESH SURVIVAL EVENT: UNLOCK SHADOW REBEL"), 12, Color(1.0, 0.85, 0.35), 2)
-	right_top.add_child(ev_btn)
-
-	var rew_btn := _make_btn("DAILY REWARDS  [!]\n+1,000 GOLD CLAIM", Vector2(180, 56),
-		Color(0.18, 0.10, 0.32, 0.90), Color(0.75, 0.38, 1.0),
 		func():
 			_gs().gold_coins += 1000
 			_gold_lbl.text = "  GOLD  %s" % _fmt_num(_gs().gold_coins)
-			_show_toast("CLAIMED +1,000 GOLD!"), 12, Color(1.0, 0.86, 0.38), 2)
-	right_top.add_child(rew_btn)
+			_show_toast("CLAIMED +1,000 GOLD!"), 11, Color(1.0, 0.86, 0.35), 2))
+	right_top.add_child(_make_btn("CYBER WOLF PET\nTOGGLE ON STAGE", Vector2(204, 46),
+		Color(0.14, 0.08, 0.24, 0.88), Color(0.62, 0.38, 0.96),
+		func(): _toggle_pet(), 11, Color(0.75, 0.90, 1.0), 1))
 
-	# Right-Bottom Map Selector + Glowing Gold START Button
-	var map_btn := _make_btn("BATTLE ROYALE\nDhaka Map (Verdant Ridge)", Vector2(245, 58),
-		Color(0.07, 0.12, 0.20, 0.92), Color(0.35, 0.72, 1.0),
-		func(): _show_toast("MAP: DHAKA VERDANT RIDGE 2.0 (100% READY)"), 13, Color.WHITE, 2)
-	map_btn.anchor_left = 1.0; map_btn.anchor_right = 1.0; map_btn.anchor_top = 1.0; map_btn.anchor_bottom = 1.0
-	map_btn.offset_left = -265; map_btn.offset_right = -18; map_btn.offset_top = -152; map_btn.offset_bottom = -92
-	_lobby_layer.add_child(map_btn)
+	# Right-Bottom BR-RANKED Mode Selector + CUBE + Glowing Gold START Button
+	_mode_btn = _make_btn("BR-RANKED\n%s  •  %s" % [_gs().lobby_map, _gs().lobby_team], Vector2(262, 54),
+		Color(0.08, 0.10, 0.18, 0.92), Color(0.68, 0.36, 0.95),
+		func():
+			_gs().lobby_team = "SOLO" if _gs().lobby_team == "SQUAD" else "SQUAD"
+			_mode_btn.text = "%s\n%s  •  %s" % [_gs().lobby_mode, _gs().lobby_map, _gs().lobby_team]
+			_show_toast("MODE: %s (%s)" % [_gs().lobby_mode, _gs().lobby_team]), 12, Color.WHITE, 2)
+	_mode_btn.anchor_left = 1.0; _mode_btn.anchor_right = 1.0; _mode_btn.anchor_top = 1.0; _mode_btn.anchor_bottom = 1.0
+	_mode_btn.offset_left = -278; _mode_btn.offset_right = -16; _mode_btn.offset_top = -142; _mode_btn.offset_bottom = -88
+	_lobby_layer.add_child(_mode_btn)
 
-	var start_btn := _make_btn("START", Vector2(245, 66),
-		Color(0.96, 0.72, 0.12), Color(1.0, 0.95, 0.65),
+	var cube_btn := _make_btn("CUBE\nSKIN", Vector2(56, 64),
+		Color(0.24, 0.12, 0.42, 0.94), Color(0.78, 0.44, 1.0),
+		func(): _open_vault_tab("back"), 11, Color(0.95, 0.88, 1.0), 2)
+	cube_btn.anchor_left = 1.0; cube_btn.anchor_right = 1.0; cube_btn.anchor_top = 1.0; cube_btn.anchor_bottom = 1.0
+	cube_btn.offset_left = -278; cube_btn.offset_right = -220; cube_btn.offset_top = -80; cube_btn.offset_bottom = -16
+	_lobby_layer.add_child(cube_btn)
+
+	var start_btn := _make_btn("START", Vector2(200, 64),
+		Color(0.98, 0.74, 0.12), Color(1.0, 0.95, 0.65),
 		func(): _start_match(), 28, Color(0.08, 0.06, 0.02), 3)
 	start_btn.anchor_left = 1.0; start_btn.anchor_right = 1.0; start_btn.anchor_top = 1.0; start_btn.anchor_bottom = 1.0
-	start_btn.offset_left = -265; start_btn.offset_right = -18; start_btn.offset_top = -82; start_btn.offset_bottom = -16
+	start_btn.offset_left = -214; start_btn.offset_right = -16; start_btn.offset_top = -80; start_btn.offset_bottom = -16
 	_lobby_layer.add_child(start_btn)
-
-	# Bottom Tab Strip
-	var bot := HBoxContainer.new()
-	bot.anchor_top = 1.0; bot.anchor_bottom = 1.0
-	bot.offset_left = 110; bot.offset_top = -44; bot.offset_bottom = -12
-	bot.add_theme_constant_override("separation", 22)
-	_lobby_layer.add_child(bot)
-	for bt in ["HEADQUARTER", "LOADOUT", "MISSIONS", "ACHIEVEMENTS"]:
-		var bcb := func():
-			if bt == "LOADOUT":
-				_open_vault_tab("guns")
-			else:
-				_show_toast("%s READY" % bt)
-		bot.add_child(_make_btn(bt, Vector2(126, 30), Color(0.06, 0.08, 0.12, 0.65), Color(0.3, 0.4, 0.55, 0.4), bcb, 12, Color(0.90, 0.94, 1.0)))
 
 
 func _build_vault_ui() -> void:
@@ -633,16 +682,32 @@ func _build_vault_ui() -> void:
 			_gs().set_slot("head", "none" if _gs().equipped_head == "halo_helm" else "halo_helm")
 			_rebuild_3d_hero_and_pet(), 11))
 
+	# Weapon Category Filter Strip (Shown when WEAPONS tab active)
+	_weapon_filter_row = HBoxContainer.new()
+	_weapon_filter_row.anchor_left = 1.0; _weapon_filter_row.anchor_right = 1.0
+	_weapon_filter_row.offset_left = -468; _weapon_filter_row.offset_right = -90; _weapon_filter_row.offset_top = 96; _weapon_filter_row.offset_bottom = 128
+	_weapon_filter_row.add_theme_constant_override("separation", 4)
+	_weapon_filter_row.visible = false
+	_vault_layer.add_child(_weapon_filter_row)
+	for wc in ["ALL", "AR", "SMG", "SG", "SR", "HG", "ML", "SKIN"]:
+		var wc_key: String = wc
+		var wfb := _make_btn(wc_key, Vector2(44, 28), Color(0.08, 0.11, 0.16, 0.90), Color(0.36, 0.48, 0.64),
+			func():
+				_weapon_cat = wc_key
+				_refresh_vault_grid(), 10, Color.WHITE, 1)
+		_weapon_filter_row.add_child(wfb)
+		_weapon_cat_btns[wc_key] = wfb
+
 	# Right 3x3 Fashion Grid Panel
-	var grid_panel := PanelContainer.new()
-	grid_panel.anchor_left = 1.0; grid_panel.anchor_right = 1.0
-	grid_panel.offset_left = -468; grid_panel.offset_right = -90; grid_panel.offset_top = 110; grid_panel.offset_bottom = 550
-	grid_panel.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.07, 0.11, 0.62), Color(0.35, 0.45, 0.62, 0.5), 1, 8))
-	_vault_layer.add_child(grid_panel)
+	_grid_panel = PanelContainer.new()
+	_grid_panel.anchor_left = 1.0; _grid_panel.anchor_right = 1.0
+	_grid_panel.offset_left = -468; _grid_panel.offset_right = -90; _grid_panel.offset_top = 110; _grid_panel.offset_bottom = 550
+	_grid_panel.add_theme_stylebox_override("panel", _style_box(Color(0.05, 0.07, 0.11, 0.62), Color(0.35, 0.45, 0.62, 0.5), 1, 8))
+	_vault_layer.add_child(_grid_panel)
 
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
-	grid_panel.add_child(scroll)
+	_grid_panel.add_child(scroll)
 
 	_grid_container = GridContainer.new()
 	_grid_container.columns = 3
@@ -700,7 +765,11 @@ func _set_mode(m: String) -> void:
 		if m != "vault" or _vault_tab != "vehicles":
 			_hero_yaw = 0.14
 	if is_instance_valid(_pedestal_ring):
-		_pedestal_ring.visible = (m == "vault")
+		_pedestal_ring.visible = (m == "lobby") or (m == "vault" and _vault_tab != "vehicles")
+	if is_instance_valid(_weapon_filter_row):
+		_weapon_filter_row.visible = (m == "vault" and _vault_tab == "guns")
+	if is_instance_valid(_grid_panel):
+		_grid_panel.offset_top = 132 if (m == "vault" and _vault_tab == "guns") else 110
 	_hero_anim_override = ""
 	_play_appropriate_anim()
 	if m == "vault":
@@ -794,25 +863,49 @@ func _refresh_vault_grid() -> void:
 				_refresh_vault_grid()
 				_show_toast("3D JACKET: %s" % ji["name"])))
 	elif _vault_tab == "guns":
-		# Show 5 Animated Evo Weapon Skins first, then ALL 12 real 3D Weapons!
-		for skid in ["classic", "dragon_flame", "cyber_volt", "pharaoh_gold", "neon_violet"]:
-			var sk: Dictionary = _gs().WEAPON_SKINS[skid]
-			var eq_s: bool = (_gs().equipped_gun_skin == skid)
-			_grid_container.add_child(_build_thumb_card(sk["name"], "EVO SKIN", "res://assets/ui/cards/gskin_%s.png" % skid, sk["glow"], eq_s, func():
-				_gs().set_slot("gun_skin", skid)
-				_rebuild_3d_hero_and_pet()
-				_refresh_vault_grid()
-				_show_toast("SKIN VFX: %s" % sk["name"])))
-		for gid in _gs().WEAPON_LIST:
-			var wg: Dictionary = _gs().WEAPONS[gid]
-			var eq: bool = (_gs().equipped_gun == gid)
-			var cur_skin: Dictionary = _gs().WEAPON_SKINS.get(_gs().equipped_gun_skin, _gs().WEAPON_SKINS["dragon_flame"])
-			_grid_container.add_child(_build_thumb_card(wg["name"], "%s | DMG %d" % [wg["cat"], int(wg["dmg"])], "res://assets/ui/cards/gun_%s.png" % gid, cur_skin["glow"], eq, func():
-				_gs().set_slot("gun", gid)
-				_hero_anim_override = ""
-				_rebuild_3d_hero_and_pet()
-				_refresh_vault_grid()
-				_show_toast("ARMED: %s" % wg["name"])))
+		for wc_k in _weapon_cat_btns.keys():
+			var wact: bool = (wc_k == _weapon_cat)
+			_weapon_cat_btns[wc_k].add_theme_stylebox_override("normal",
+				_style_box(Color(0.96, 0.72, 0.14) if wact else Color(0.08, 0.11, 0.16, 0.90),
+					Color(1.0, 0.94, 0.60) if wact else Color(0.36, 0.48, 0.64), 2 if wact else 1, 5))
+			_weapon_cat_btns[wc_k].add_theme_color_override("font_color", Color(0.08, 0.06, 0.02) if wact else Color.WHITE)
+
+		if _weapon_cat == "ALL" or _weapon_cat == "SKIN":
+			for skid in ["classic", "dragon_flame", "cyber_volt", "pharaoh_gold", "neon_violet"]:
+				var sk: Dictionary = _gs().WEAPON_SKINS[skid]
+				var eq_s: bool = (_gs().equipped_gun_skin == skid)
+				_grid_container.add_child(_build_thumb_card(sk["name"], "EVO SKIN", "res://assets/ui/cards/gskin_%s.png" % skid, sk["glow"], eq_s, func():
+					_gs().set_slot("gun_skin", skid)
+					_rebuild_3d_hero_and_pet()
+					_refresh_vault_grid()
+					_show_toast("SKIN VFX: %s" % sk["name"])))
+
+		if _weapon_cat != "SKIN":
+			for gid in _gs().WEAPON_LIST:
+				var wg: Dictionary = _gs().WEAPONS[gid]
+				var wcat: String = str(wg["cat"])
+				if _weapon_cat != "ALL":
+					var matches := false
+					match _weapon_cat:
+						"AR": matches = (wcat == "AR")
+						"SMG": matches = (wcat == "SMG")
+						"SG": matches = (wcat == "SG")
+						"SR": matches = (wcat == "MARKSMAN" or wcat == "SNIPER")
+						"HG": matches = (wcat == "LMG" or wcat == "SIDEARM" or wcat == "LAUNCHER")
+						"ML": matches = (wcat == "MELEE")
+					if not matches:
+						continue
+				var eq: bool = (_gs().equipped_gun == gid)
+				var cur_skin: Dictionary = _gs().WEAPON_SKINS.get(_gs().equipped_gun_skin, _gs().WEAPON_SKINS["dragon_flame"])
+				var sub_txt := "%s | DMG %d | MAG %d" % [wcat, int(wg["dmg"]), int(wg["mag"])]
+				_grid_container.add_child(_build_thumb_card(wg["name"], sub_txt, "res://assets/ui/cards/gun_%s.png" % gid, cur_skin["glow"], eq, func():
+					_gs().set_slot("gun", gid)
+					_hero_anim_override = ""
+					if has_node("/root/AudioMgr"):
+						get_node("/root/AudioMgr").play_sfx(str(wg.get("sfx", "fire_ar")), -7.0, 0.04)
+					_rebuild_3d_hero_and_pet()
+					_refresh_vault_grid()
+					_show_toast("ARMED: %s (%s)" % [wg["name"], wcat])))
 	elif _vault_tab == "vehicles":
 		for vid in ["skyline_gtr", "supra_a80", "humvee_jeep", "moto_bike", "ff_pickup"]:
 			var vi: Dictionary = _gs().VEHICLES[vid]
@@ -957,10 +1050,16 @@ func _build_text_card(title: String, sub: String, col: Color, equipped: bool, cb
 	btn.add_theme_color_override("font_color", Color(1.0, 0.90, 0.35) if equipped else Color.WHITE)
 	btn.add_theme_stylebox_override("normal", _style_box(Color(0.08, 0.10, 0.15, 0.94), Color(1.0, 0.82, 0.22) if equipped else col.darkened(0.25), 3 if equipped else 1, 6))
 	btn.add_theme_stylebox_override("hover", _style_box(Color(0.14, 0.18, 0.26, 0.96), col, 2, 6))
-	btn.pressed.connect(cb)
+	btn.pressed.connect(func():
+		if has_node("/root/AudioMgr"):
+			get_node("/root/AudioMgr").play_sfx("ui_click", -7.0, 0.05)
+		cb.call()
+	)
 	return btn
 
 
 func _start_match() -> void:
 	_gs().save_loadout()
+	if has_node("/root/AudioMgr"):
+		get_node("/root/AudioMgr").stop_lobby_bgm()
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
